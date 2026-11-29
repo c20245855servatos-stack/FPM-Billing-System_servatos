@@ -338,7 +338,11 @@ function AdminProposalCard({ proposal }: { proposal: Proposal }) {
                 onClose={() => setAcceptOpen(false)}
                 onConfirm={() => {
                     setAcceptOpen(false);
-                    clientJustCountered ? agreeClientCounter() : decide('accepted');
+                    if (clientJustCountered) {
+                        agreeClientCounter();
+                    } else {
+                        decide('accepted');
+                    }
                 }}
                 processing={busy}
                 price={acceptPrice}
