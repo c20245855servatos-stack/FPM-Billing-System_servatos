@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Support\InputSanitizer;
 use Illuminate\Foundation\Http\FormRequest;
 
 class UpdateInvoiceRequest extends FormRequest
@@ -14,13 +15,12 @@ class UpdateInvoiceRequest extends FormRequest
     protected function prepareForValidation(): void
     {
         if ($this->has('tax_rate')) {
-            $rate = (float) $this->tax_rate;
             $this->merge([
-                'tax_rate' => $rate > 1 ? round($rate / 100, 4) : $rate,
+                'tax_rate' => InputSanitizer::percentage($this->input('tax_rate')),
             ]);
         }
 
-        if ($this->has('status')) {
+        if ($this->has('status') && is_string($this->input('status'))) {
             $this->merge([
                 'status' => strtolower(trim((string) $this->status)),
             ]);

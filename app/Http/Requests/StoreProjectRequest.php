@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\Client;
+use App\Support\InputSanitizer;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -28,31 +29,31 @@ class StoreProjectRequest extends FormRequest
 
         if ($this->has('name')) {
             $this->merge([
-                'name' => trim(strip_tags((string) $this->name)),
-            ]);
-        }
-
-        if ($this->has('client_id')) {
-            $this->merge([
-                'client_id' => (int) $this->client_id,
+                'name' => InputSanitizer::text($this->input('name')),
             ]);
         }
 
         if ($this->has('price')) {
-            $raw = preg_replace('/[^\d.]/', '', (string) $this->price);
-            $this->merge(['price' => $raw !== '' ? (float) $raw : null]);
+            $this->merge(['price' => InputSanitizer::currency($this->input('price'))]);
         }
 
         if ($this->has('description')) {
             $this->merge([
-                'description' => trim(strip_tags((string) $this->description)),
+                'description' => InputSanitizer::text($this->input('description')),
+            ]);
+        }
+
+        if ($this->has('deadline')) {
+            $deadline = $this->input('deadline');
+            $this->merge([
+                'deadline' => is_string($deadline) ? trim($deadline) : $deadline,
             ]);
         }
 
         if ($this->has('default_tax_rate')) {
-            $rate = (float) $this->default_tax_rate;
-            // Accept percentage input like 12 and convert to decimal 0.12
-            $this->merge(['default_tax_rate' => $rate > 1 ? round($rate / 100, 4) : $rate]);
+            $this->merge([
+                'default_tax_rate' => InputSanitizer::percentage($this->input('default_tax_rate')),
+            ]);
         }
     }
 
@@ -73,8 +74,14 @@ class StoreProjectRequest extends FormRequest
                 Rule::unique('projects', 'name')
                     ->where(fn ($q) => $q->where('client_id', $this->input('client_id'))),
             ],
-            'price'            => ['required', 'numeric', 'min:0', 'regex:/^\d+(\.\d{1,2})?$/'],
+            'price'            => ['required', 'numeric', 'min:0', 'max:9999999999.99', 'regex:/^\d+(\.\d{1,2})?$/'],
             'description'      => ['nullable', 'string', 'max:1000'],
+            'deadline'         => [
+                'required',
+                'date',
+                'after_or_equal:today',
+                'before_or_equal:'.now()->addYears(2)->toDateString(),
+            ],
             'default_tax_rate' => ['nullable', 'numeric', 'min:0', 'max:1'],
         ];
     }
@@ -88,6 +95,8 @@ class StoreProjectRequest extends FormRequest
             'name.min'           => 'The project name must be at least 2 characters.',
             'name.regex'         => 'The project name must contain at least one letter.',
             'name.unique'        => 'This client already has a project with that name.',
+            'deadline.after_or_equal' => 'The project deadline cannot be in the past.',
+            'deadline.before_or_equal' => 'The project deadline cannot be more than 2 years from today.',
         ];
     }
 }

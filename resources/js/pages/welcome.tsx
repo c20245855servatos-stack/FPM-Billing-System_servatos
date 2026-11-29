@@ -4,6 +4,7 @@ import { ArrowRight, CircleCheck, FolderKanban, ReceiptText, Users } from 'lucid
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import AppLogoIcon from '@/components/app-logo-icon';
 
 const steps = [
     { label: 'Clients', description: 'Keep customer details organized.', icon: Users },
@@ -17,14 +18,13 @@ export default function Welcome() {
 
     return (
         <>
-            <Head title="FPM Billing" />
-            <main className="min-h-screen overflow-hidden bg-gradient-to-br from-slate-50 via-cyan-50/60 to-white dark:from-background dark:via-cyan-950/20 dark:to-background">
-                <header className="mx-auto flex max-w-6xl items-center justify-between px-5 py-6 sm:px-8">
+            <Head title="Home" />
+            <main className="flex min-h-screen flex-col overflow-hidden bg-background">
+                <header className="bg-[#1C2541] text-[#F5F5F0]">
+                    <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-5 sm:px-8">
                     <Link href="/" className="flex items-center gap-3 font-semibold tracking-tight">
-                        <span className="flex size-10 items-center justify-center rounded-full bg-cyan-600 text-white shadow-lg shadow-cyan-600/20">
-                            F
-                        </span>
-                        FPM Billing
+                        <AppLogoIcon className="size-10" lightOnDark />
+                        Jaesir Freelancer
                     </Link>
                     <div className="flex items-center gap-2">
                         {auth.user ? (
@@ -33,7 +33,7 @@ export default function Welcome() {
                             </Button>
                         ) : (
                             <>
-                                <Button variant="ghost" asChild>
+                                <Button variant="ghost" className="text-[#F5F5F0] hover:bg-[#3A506B] hover:text-[#F5F5F0]" asChild>
                                     <Link href={route('login')}>Log in</Link>
                                 </Button>
                                 <Button asChild>
@@ -42,15 +42,16 @@ export default function Welcome() {
                             </>
                         )}
                     </div>
+                    </div>
                 </header>
 
-                <div className="mx-auto grid max-w-6xl gap-12 px-5 py-16 sm:px-8 lg:grid-cols-[1fr_0.95fr] lg:items-center lg:py-24">
+                <div className="mx-auto grid w-full max-w-6xl flex-1 gap-12 px-5 py-16 sm:px-8 lg:grid-cols-[1fr_0.95fr] lg:items-center lg:py-24">
                     <section>
-                        <Badge variant="outline" className="mb-6 border-cyan-200 bg-white px-3 py-1 text-cyan-700 dark:bg-background dark:text-cyan-300">
+                        <Badge variant="outline" className="mb-6 border-secondary/40 bg-card px-3 py-1 text-secondary">
                             Project and billing workflow
                         </Badge>
                         <h1 className="max-w-xl text-5xl font-semibold tracking-tight sm:text-6xl">
-                            From project work to <span className="text-cyan-600">paid invoice.</span>
+                            From project work to <span className="text-primary">paid invoice.</span>
                         </h1>
                         <p className="mt-6 max-w-xl text-lg leading-8 text-muted-foreground">
                             A clear workspace for managing clients, projects, milestones, invoices, and payments in one connected billing flow.
@@ -70,25 +71,25 @@ export default function Welcome() {
                         </div>
                     </section>
 
-                    <Card className="relative border-cyan-100 shadow-xl shadow-cyan-950/5 dark:border-cyan-900">
+                    <Card className="relative border-border shadow-xl shadow-[#1C2541]/5">
                         <CardContent className="p-5 sm:p-7">
                             <div className="grid gap-3">
                                 {steps.map(({ label, description, icon: Icon }, index) => (
                                     <div key={label}>
                                         <div className="flex items-center gap-4 rounded-xl border bg-card p-4 shadow-sm">
-                                            <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-cyan-50 text-cyan-700 dark:bg-cyan-950 dark:text-cyan-300">
+                                            <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-secondary/10 text-secondary">
                                                 <Icon className="size-5" />
                                             </span>
                                             <div className="min-w-0 flex-1">
                                                 <p className="font-semibold">{label}</p>
                                                 <p className="mt-1 text-sm text-muted-foreground">{description}</p>
                                             </div>
-                                            <Badge variant="secondary" className="rounded-full px-2.5">
+                                            <Badge variant="outline" className="rounded-full border-secondary/30 px-2.5 text-secondary">
                                                 {index + 1}
                                             </Badge>
                                         </div>
                                         {index < steps.length - 1 && (
-                                            <div className="mx-auto h-3 w-px bg-gradient-to-b from-cyan-300 to-cyan-100" />
+                                            <div className="mx-auto h-3 w-px bg-secondary/30" />
                                         )}
                                     </div>
                                 ))}
@@ -96,6 +97,9 @@ export default function Welcome() {
                         </CardContent>
                     </Card>
                 </div>
+                <footer className="bg-[#1C2541] px-5 py-4 text-center text-xs text-[#F5F5F0]/75 sm:px-8">
+                    Jaesir Freelancer · Client and project billing
+                </footer>
             </main>
         </>
     );

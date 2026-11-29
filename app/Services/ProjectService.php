@@ -4,8 +4,11 @@ namespace App\Services;
 
 use App\Models\Project;
 use App\Models\ProjectMilestone;
+use App\Support\InputSanitizer;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class ProjectService
@@ -13,7 +16,9 @@ class ProjectService
     public function createProject(array $data): Project
     {
         return DB::transaction(function () use ($data) {
-            return Project::create($this->sanitizeProject($data));
+            $data = $this->validateProjectData($data, creating: true);
+
+            return Project::create($this->projectAttributes($data));
         });
     }
 
@@ -21,6 +26,7 @@ class ProjectService
     {
         return DB::transaction(function () use ($project, $data) {
             $project = Project::query()->lockForUpdate()->findOrFail($project->getKey());
+            $data = $this->validateProjectData($data, $project);
             $milestones = $project->milestones()
                 ->with('invoice')
                 ->orderBy('id')
@@ -71,7 +77,7 @@ class ProjectService
                 ]);
             }
 
-            $project->update($this->sanitizeProject($data));
+            $project->update($this->projectAttributes($data));
 
             if ($planChanged || $titlesChanged) {
                 $this->syncMilestones($project, $milestones, $milestoneCount, $totalCents, $milestoneTitles, $planChanged);
@@ -130,29 +136,106 @@ class ProjectService
         }
     }
 
-    private function sanitizeProject(array $data): array
+    private function validateProjectData(array $data, ?Project $project = null, bool $creating = false): array
     {
-        $clean = [];
+        $data = $this->sanitizeProjectInput($data);
+        $clientId = $data['client_id'] ?? $project?->client_id;
+        if (! is_string($clientId) && ! is_int($clientId) && ! is_float($clientId)) {
+            $clientId = $project?->client_id;
+        }
+        $milestoneCount = (int) ($data['milestones_count'] ?? $project?->milestones()->count() ?? 0);
 
-        if (isset($data['client_id'])) {
-            $clean['client_id'] = (int) $data['client_id'];
+        $nameRules = [
+            $creating ? 'required' : 'sometimes',
+            'string',
+            'min:2',
+            'max:150',
+            'regex:/\pL/u',
+        ];
+        $uniqueName = Rule::unique('projects', 'name')
+            ->where(fn ($query) => $query->where('client_id', $clientId));
+        if ($project) {
+            $uniqueName->ignore($project->id);
         }
-        if (isset($data['name'])) {
-            $clean['name'] = trim(strip_tags($data['name']));
+
+        $rules = [
+            'client_id' => [$creating ? 'required' : 'sometimes', 'integer', 'exists:clients,id'],
+            'name' => [...$nameRules, $uniqueName],
+            'price' => [
+                $creating ? 'required' : 'sometimes',
+                'numeric',
+                'min:0',
+                'max:9999999999.99',
+                'regex:/^\d+(\.\d{1,2})?$/',
+            ],
+            'description' => ['sometimes', 'nullable', 'string', 'max:1000'],
+            'deadline' => $creating
+                ? ['required', 'date', 'after_or_equal:today', 'before_or_equal:'.now()->addYears(2)->toDateString()]
+                : ['sometimes', 'nullable', 'date', 'after_or_equal:today', 'before_or_equal:'.now()->addYears(2)->toDateString()],
+            'default_tax_rate' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:1'],
+        ];
+
+        if (! $creating) {
+            $rules['milestones_count'] = ['sometimes', 'integer', 'min:0', 'max:100'];
+            $rules['milestone_titles'] = [
+                array_key_exists('milestones_count', $data) ? 'present' : 'sometimes',
+                'array',
+                'size:'.$milestoneCount,
+            ];
+            $rules['milestone_titles.*'] = ['required', 'string', 'min:2', 'max:150', 'regex:/\pL/u'];
         }
-        if (isset($data['price'])) {
-            $clean['price'] = round((float) $data['price'], 2);
+
+        $validated = Validator::make($data, $rules)->validate();
+
+        if (isset($validated['client_id'])) {
+            $validated['client_id'] = (int) $validated['client_id'];
+        }
+        if (isset($validated['price'])) {
+            $validated['price'] = round((float) $validated['price'], 2);
+        }
+        if (isset($validated['default_tax_rate'])) {
+            $validated['default_tax_rate'] = round((float) $validated['default_tax_rate'], 4);
+        }
+
+        return $validated;
+    }
+
+    private function sanitizeProjectInput(array $data): array
+    {
+        foreach (['name', 'description'] as $field) {
+            if (isset($data[$field]) && is_string($data[$field])) {
+                $data[$field] = trim(strip_tags($data[$field]));
+            }
+        }
+        if (isset($data['deadline']) && is_string($data['deadline'])) {
+            $deadline = trim(strip_tags($data['deadline']));
+            $data['deadline'] = $deadline !== '' ? $deadline : null;
+        }
+        if (isset($data['price']) && is_string($data['price'])) {
+            $data['price'] = InputSanitizer::currency($data['price']);
         }
         if (array_key_exists('default_tax_rate', $data)) {
-            $rate = (float) $data['default_tax_rate'];
-            $clean['default_tax_rate'] = $rate > 1 ? round($rate / 100, 4) : round($rate, 4);
+            $data['default_tax_rate'] = InputSanitizer::percentage($data['default_tax_rate']);
         }
-        if (array_key_exists('description', $data)) {
-            $clean['description'] = $data['description'] !== null
-                ? trim(strip_tags((string) $data['description']))
-                : null;
+        if (isset($data['milestone_titles']) && is_array($data['milestone_titles'])) {
+            $data['milestone_titles'] = array_values(array_map(
+                fn ($title) => is_string($title) ? trim(strip_tags($title)) : $title,
+                $data['milestone_titles'],
+            ));
         }
 
-        return $clean;
+        return $data;
+    }
+
+    private function projectAttributes(array $data): array
+    {
+        return array_intersect_key($data, array_flip([
+            'client_id',
+            'name',
+            'price',
+            'default_tax_rate',
+            'description',
+            'deadline',
+        ]));
     }
 }

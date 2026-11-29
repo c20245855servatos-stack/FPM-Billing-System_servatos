@@ -7,6 +7,7 @@ use App\Models\Invoice;
 use App\Models\Project;
 use App\Models\ProjectMilestone;
 use App\Services\DomainService;
+use App\Services\ProjectMilestoneService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
@@ -15,13 +16,37 @@ class DomainServiceTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_milestone_creation_defaults_to_pending_status(): void
+    {
+        $client = Client::create([
+            'company_name' => 'Milestone Test Client',
+            'email' => 'milestone@example.com',
+        ]);
+        $project = Project::create([
+            'client_id' => $client->id,
+            'name' => 'Milestone Test Project',
+        ]);
+
+        $milestone = app(ProjectMilestoneService::class)->createMilestone([
+            'project_id' => $project->id,
+            'title' => '  <b>Design</b>  ',
+            'amount' => '$125.50',
+            'due_date' => today()->addMonth()->toDateString(),
+        ]);
+
+        $this->assertSame('pending', $milestone->status);
+        $this->assertSame('Design', $milestone->title);
+        $this->assertEquals('125.50', $milestone->amount);
+    }
+
     public function test_client_email_is_lowercased(): void
     {
         $client = app(DomainService::class)->createClient([
-            'company_name' => 'Example Corp',
+            'company_name' => '  <b>Example Corp</b>  ',
             'email' => '  Example@GMAIL.com ',
         ]);
 
+        $this->assertSame('Example Corp', $client->company_name);
         $this->assertSame('example@gmail.com', $client->email);
     }
 
@@ -34,11 +59,102 @@ class DomainServiceTest extends TestCase
 
         $project = app(DomainService::class)->createProject([
             'client_id' => $client->id,
-            'name' => 'Priced Project',
-            'price' => 12500.50,
+            'name' => '  <b>Priced Project</b>  ',
+            'price' => '$12,500.50',
+            'deadline' => now()->addYear()->toDateString(),
         ]);
 
+        $this->assertSame('Priced Project', $project->name);
         $this->assertEquals('12500.50', $project->price);
+    }
+
+    public function test_service_rejects_malformed_currency_input(): void
+    {
+        $client = Client::create([
+            'company_name' => 'Malformed Price Client',
+            'email' => 'malformed-price@example.com',
+        ]);
+
+        $this->expectException(ValidationException::class);
+
+        app(DomainService::class)->createProject([
+            'client_id' => $client->id,
+            'name' => 'Malformed Price Project',
+            'price' => '1not2.00',
+            'deadline' => now()->addYear()->toDateString(),
+        ]);
+    }
+
+    public function test_project_price_cannot_exceed_its_database_column_limit(): void
+    {
+        $client = Client::create([
+            'company_name' => 'Large Price Client',
+            'email' => 'large-price@example.com',
+        ]);
+
+        $this->expectException(ValidationException::class);
+
+        app(DomainService::class)->createProject([
+            'client_id' => $client->id,
+            'name' => 'Too Expensive Project',
+            'price' => '10000000000.00',
+            'deadline' => now()->addYear()->toDateString(),
+        ]);
+    }
+
+    public function test_service_layer_rejects_invalid_client_project_and_milestone_input(): void
+    {
+        $service = app(DomainService::class);
+
+        try {
+            $service->createClient([
+                'company_name' => 'Example Corp',
+                'email' => 'not-an-email',
+            ]);
+            $this->fail('Invalid client email should be rejected.');
+        } catch (ValidationException) {
+            $this->assertTrue(true);
+        }
+
+        $client = Client::create([
+            'company_name' => 'Validation Test Client',
+            'email' => 'validation@example.com',
+        ]);
+
+        try {
+            $service->createProject([
+                'client_id' => $client->id,
+                'name' => 'Missing deadline',
+                'price' => 100,
+            ]);
+            $this->fail('A project without a deadline should be rejected.');
+        } catch (ValidationException) {
+            $this->assertTrue(true);
+        }
+
+        $project = Project::create([
+            'client_id' => $client->id,
+            'name' => 'Milestone validation project',
+        ]);
+
+        try {
+            $service->createMilestone([
+                'project_id' => $project->id,
+                'title' => 'Invalid amount',
+                'amount' => -1,
+                'due_date' => today()->addMonth()->toDateString(),
+            ]);
+            $this->fail('A negative milestone amount should be rejected.');
+        } catch (ValidationException) {
+            $this->assertTrue(true);
+        }
+    }
+
+    public function test_currency_formatter_rejects_negative_amounts(): void
+    {
+        $this->expectException(ValidationException::class);
+
+        app(DomainService::class)->formatCurrency(-1);
     }
 
     public function test_invoice_tax_and_total_are_calculated_in_the_service(): void
@@ -53,6 +169,30 @@ class DomainServiceTest extends TestCase
         $this->assertEquals('75.00', $invoice->tax_amount);
         $this->assertEquals('1575.00', $invoice->total_amount_due);
         $this->assertSame('invoiced', $milestone->fresh()->status);
+    }
+
+    public function test_invoice_service_rejects_invalid_tax_rates(): void
+    {
+        $milestone = $this->createMilestone(1500);
+
+        $this->expectException(ValidationException::class);
+
+        app(DomainService::class)->createInvoice([
+            'milestone_id' => $milestone->id,
+            'tax_rate' => -0.01,
+        ]);
+    }
+
+    public function test_invoice_total_cannot_exceed_its_database_column_limit(): void
+    {
+        $milestone = $this->createMilestone(9999999999.99);
+
+        $this->expectException(ValidationException::class);
+
+        app(DomainService::class)->createInvoice([
+            'milestone_id' => $milestone->id,
+            'tax_rate' => 0.01,
+        ]);
     }
 
     public function test_payment_marks_invoice_and_milestone_paid(): void

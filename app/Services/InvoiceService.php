@@ -5,13 +5,19 @@ namespace App\Services;
 use App\Models\Invoice;
 use App\Models\InvoicePayment;
 use App\Models\ProjectMilestone;
+use App\Support\InputSanitizer;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
 class InvoiceService
 {
+    private const MAX_CURRENCY_AMOUNT = 9999999999.99;
+
     public function createInvoice(array $data): Invoice
     {
+        $data = $this->validateInvoiceData($data, creating: true);
+
         return DB::transaction(function () use ($data) {
             $milestone = ProjectMilestone::findOrFail($data['milestone_id']);
 
@@ -25,6 +31,8 @@ class InvoiceService
             $subtotal = (float) $milestone->amount;
             $taxAmount = round($subtotal * $taxRate, 2);
             $totalDue = round($subtotal + $taxAmount, 2);
+
+            $this->assertInvoiceTotalWithinColumnLimit($totalDue);
 
             $invoice = Invoice::create([
                 'milestone_id' => $milestone->id,
@@ -42,6 +50,8 @@ class InvoiceService
 
     public function updateInvoice(Invoice $invoice, array $data): Invoice
     {
+        $data = $this->validateInvoiceData($data);
+
         return DB::transaction(function () use ($invoice, $data) {
             $payload = [];
 
@@ -50,6 +60,8 @@ class InvoiceService
                 $subtotal = (float) $invoice->milestone->amount;
                 $taxAmount = round($subtotal * $taxRate, 2);
                 $totalDue = round($subtotal + $taxAmount, 2);
+
+                $this->assertInvoiceTotalWithinColumnLimit($totalDue);
 
                 $payload['tax_rate'] = $taxRate;
                 $payload['tax_amount'] = $this->formatCurrency($taxAmount);
@@ -70,6 +82,8 @@ class InvoiceService
 
     public function recordPayment(Invoice $invoice, array $data): InvoicePayment
     {
+        $data = $this->validatePaymentData($data, creating: true);
+
         return DB::transaction(function () use ($invoice, $data) {
             $invoice = Invoice::query()
                 ->lockForUpdate()
@@ -115,6 +129,7 @@ class InvoiceService
                 ]);
             }
 
+            $data = $this->validatePaymentData($data);
             $invoice = Invoice::query()->lockForUpdate()->findOrFail($invoice->id);
             $payment = InvoicePayment::query()->lockForUpdate()->findOrFail($payment->id);
 
@@ -202,5 +217,100 @@ class InvoiceService
     private function formatCurrency(float $value): float
     {
         return round($value, 2);
+    }
+
+    private function assertInvoiceTotalWithinColumnLimit(float $totalDue): void
+    {
+        if ($totalDue > self::MAX_CURRENCY_AMOUNT) {
+            throw ValidationException::withMessages([
+                'tax_rate' => ['The invoice total exceeds the maximum supported amount.'],
+            ]);
+        }
+    }
+
+    private function validateInvoiceData(array $data, bool $creating = false): array
+    {
+        $data = $this->sanitizeInvoiceInput($data);
+        $rules = [
+            'milestone_id' => [$creating ? 'required' : 'sometimes', 'integer', 'exists:project_milestones,id'],
+            'tax_rate' => [
+                $creating ? 'required' : 'sometimes',
+                'numeric',
+                'min:0',
+                'max:1',
+                'regex:/^\d(\.\d{1,4})?$/',
+            ],
+            'status' => ['sometimes', 'string', 'in:unpaid,partial,paid'],
+        ];
+
+        $validated = Validator::make($data, $rules)->validate();
+        if (isset($validated['milestone_id'])) {
+            $validated['milestone_id'] = (int) $validated['milestone_id'];
+        }
+        if (isset($validated['tax_rate'])) {
+            $validated['tax_rate'] = (float) $validated['tax_rate'];
+        }
+
+        return $validated;
+    }
+
+    private function sanitizeInvoiceInput(array $data): array
+    {
+        if (array_key_exists('tax_rate', $data)) {
+            $data['tax_rate'] = InputSanitizer::percentage($data['tax_rate']);
+        }
+        if (isset($data['status']) && is_string($data['status'])) {
+            $data['status'] = strtolower(trim(strip_tags($data['status'])));
+        }
+
+        return $data;
+    }
+
+    private function validatePaymentData(array $data, bool $creating = false): array
+    {
+        $data = $this->sanitizePaymentInput($data);
+        $rules = [
+            'amount_paid' => [
+                $creating ? 'required' : 'sometimes',
+                'numeric',
+                'regex:/^\d+(\.\d{1,2})?$/',
+                'gt:0',
+            ],
+            'paid_at' => ['sometimes', 'nullable', 'date', 'date_format:Y-m-d', 'before_or_equal:today'],
+            'method' => [
+                'sometimes',
+                'nullable',
+                'string',
+                'in:bank_transfer,gcash,cash,check,paypal,other',
+            ],
+        ];
+
+        $validated = Validator::make($data, $rules)->validate();
+        if (isset($validated['amount_paid'])) {
+            $validated['amount_paid'] = $this->formatCurrency((float) $validated['amount_paid']);
+        }
+
+        return $validated;
+    }
+
+    private function sanitizePaymentInput(array $data): array
+    {
+        if (isset($data['amount_paid']) && is_string($data['amount_paid'])) {
+            $data['amount_paid'] = InputSanitizer::currency($data['amount_paid']);
+        }
+        if (isset($data['method']) && is_string($data['method'])) {
+            $data['method'] = strtolower(trim(strip_tags($data['method'])));
+            if ($data['method'] === '') {
+                $data['method'] = null;
+            }
+        }
+        if (isset($data['paid_at']) && is_string($data['paid_at'])) {
+            $data['paid_at'] = trim($data['paid_at']);
+            if ($data['paid_at'] === '') {
+                $data['paid_at'] = null;
+            }
+        }
+
+        return $data;
     }
 }

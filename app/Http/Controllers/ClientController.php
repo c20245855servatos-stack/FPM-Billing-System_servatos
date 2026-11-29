@@ -23,7 +23,10 @@ class ClientController extends Controller
 
         return Inertia::render('Clients', [
             'clients' => Client::with([
-                    'projects.milestones.invoice.payments', // SALA  - NEED FURTHER OPTIMIZATION
+                    'projects:id,client_id,name,price,default_tax_rate,approval_status,archived_at',
+                    'projects.milestones:id,project_id,title,amount,status',
+                    'projects.milestones.invoice:id,milestone_id,tax_rate,tax_amount,total_amount_due,status',
+                    'projects.milestones.invoice.payments:id,invoice_id,amount_paid',
                 ])
                 ->withCount('projects')
                 ->orderBy('company_name')

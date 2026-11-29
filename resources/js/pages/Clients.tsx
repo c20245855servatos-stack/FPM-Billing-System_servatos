@@ -27,7 +27,7 @@ export default function Clients({ clients }: { clients: Client[] }) {
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Clients" />
-            <div className="flex flex-1 flex-col gap-6 bg-slate-50/60 p-4 md:p-6 dark:bg-background">
+            <div className="flex flex-1 flex-col gap-6 bg-background p-4 md:p-6">
 
                 {/* ── Header ── */}
                 <div>
@@ -96,7 +96,7 @@ export default function Clients({ clients }: { clients: Client[] }) {
                                             </td>
 
                                             {/* Paid */}
-                                            <td className="px-4 py-3 text-right text-emerald-600 dark:text-emerald-400">
+                                            <td className="px-4 py-3 text-right text-secondary dark:text-foreground">
                                                 {currency.format(client.billing.paid)}
                                             </td>
 
@@ -105,7 +105,7 @@ export default function Clients({ clients }: { clients: Client[] }) {
                                                 {client.billing.total_due === 0 ? (
                                                     <span className="text-muted-foreground">—</span>
                                                 ) : fullyPaid ? (
-                                                    <span className="text-emerald-600 dark:text-emerald-400">✓ Paid</span>
+                                                    <span className="text-secondary dark:text-foreground">✓ Paid</span>
                                                 ) : (
                                                     <span>{currency.format(client.billing.balance)}</span>
                                                 )}
@@ -135,7 +135,7 @@ export default function Clients({ clients }: { clients: Client[] }) {
                                             <td className="px-4 py-3 text-right text-foreground">{currency.format(totals.subtotal)}</td>
                                             <td className="px-4 py-3 text-right text-foreground">{currency.format(totals.tax)}</td>
                                             <td className="px-4 py-3 text-right text-foreground">{currency.format(totals.total_due)}</td>
-                                            <td className="px-4 py-3 text-right text-emerald-600 dark:text-emerald-400">{currency.format(totals.paid)}</td>
+                                            <td className="px-4 py-3 text-right text-secondary dark:text-foreground">{currency.format(totals.paid)}</td>
                                             <td className="px-4 py-3 text-right text-foreground">{currency.format(Math.max(totals.balance, 0))}</td>
                                         </tr>
                                     </tfoot>

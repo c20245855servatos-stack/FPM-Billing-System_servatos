@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Support\InputSanitizer;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -20,10 +21,17 @@ class StoreClientRequest extends FormRequest
      */
     protected function prepareForValidation(): void
     {
-        $this->merge([
-            'company_name' => trim(strip_tags((string) $this->company_name)),
-            'email'        => strtolower(trim(strip_tags((string) $this->email))),
-        ]);
+        $patch = [];
+
+        if ($this->has('company_name')) {
+            $patch['company_name'] = InputSanitizer::text($this->input('company_name'));
+        }
+
+        if ($this->has('email')) {
+            $patch['email'] = InputSanitizer::email($this->input('email'));
+        }
+
+        $this->merge($patch);
     }
 
     public function rules(): array

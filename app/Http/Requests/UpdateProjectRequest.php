@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\Project;
+use App\Support\InputSanitizer;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -22,16 +23,11 @@ class UpdateProjectRequest extends FormRequest
         $patch = [];
 
         if ($this->has('name')) {
-            $patch['name'] = trim(strip_tags((string) $this->name));
-        }
-
-        if ($this->has('client_id')) {
-            $patch['client_id'] = (int) $this->client_id;
+            $patch['name'] = InputSanitizer::text($this->input('name'));
         }
 
         if ($this->has('price')) {
-            $raw = preg_replace('/[^\d.]/', '', (string) $this->price);
-            $patch['price'] = $raw !== '' ? (float) $raw : null;
+            $patch['price'] = InputSanitizer::currency($this->input('price'));
         }
 
         if ($this->has('milestone_titles') && is_array($this->input('milestone_titles'))) {
@@ -42,8 +38,13 @@ class UpdateProjectRequest extends FormRequest
         }
 
         if ($this->has('default_tax_rate')) {
-            $rate = (float) $this->default_tax_rate;
-            $patch['default_tax_rate'] = $rate > 1 ? round($rate / 100, 4) : $rate;
+            $patch['default_tax_rate'] = InputSanitizer::percentage($this->input('default_tax_rate'));
+        }
+
+        if ($this->has('deadline')) {
+            $deadline = $this->input('deadline');
+            $deadline = is_string($deadline) ? trim($deadline) : $deadline;
+            $patch['deadline'] = $deadline === '' ? null : $deadline;
         }
 
         if ($patch) {
@@ -56,6 +57,9 @@ class UpdateProjectRequest extends FormRequest
         // Fall back to the existing project's client_id when it isn't being changed
         $project = $this->route('project');
         $clientId = $this->input('client_id', $project?->client_id);
+        if (! is_string($clientId) && ! is_int($clientId)) {
+            $clientId = $project?->client_id;
+        }
         $milestoneCount = (int) $this->input('milestones_count', $project?->milestones()->count() ?? 0);
 
         return [
@@ -70,8 +74,15 @@ class UpdateProjectRequest extends FormRequest
                     ->where(fn ($q) => $q->where('client_id', $clientId))
                     ->ignore($this->route('project')),
             ],
-            'price'            => ['sometimes', 'numeric', 'min:0', 'regex:/^\d+(\.\d{1,2})?$/'],
+            'price'            => ['sometimes', 'numeric', 'min:0', 'max:9999999999.99', 'regex:/^\d+(\.\d{1,2})?$/'],
             'default_tax_rate' => ['sometimes', 'numeric', 'min:0', 'max:1'],
+            'deadline'         => [
+                'sometimes',
+                'nullable',
+                'date',
+                'after_or_equal:today',
+                'before_or_equal:'.now()->addYears(2)->toDateString(),
+            ],
             'milestones_count' => ['sometimes', 'integer', 'min:0', 'max:100'],
             'milestone_titles' => [
                 $this->has('milestones_count') ? 'present' : 'sometimes',

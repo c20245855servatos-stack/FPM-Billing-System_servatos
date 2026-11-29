@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use App\Models\Client;
 use App\Models\Project;
+use App\Support\InputSanitizer;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -27,12 +28,17 @@ class UpdateClientProjectRequest extends FormRequest
         $patch = [];
 
         if ($this->has('name')) {
-            $patch['name'] = trim(strip_tags((string) $this->name));
+            $patch['name'] = InputSanitizer::text($this->input('name'));
         }
 
         if ($this->has('price')) {
-            $raw = preg_replace('/[^\d.]/', '', (string) $this->price);
-            $patch['price'] = $raw !== '' ? (float) $raw : null;
+            $patch['price'] = InputSanitizer::currency($this->input('price'));
+        }
+
+        if ($this->has('deadline')) {
+            $deadline = $this->input('deadline');
+            $deadline = is_string($deadline) ? trim($deadline) : $deadline;
+            $patch['deadline'] = $deadline !== '' ? $deadline : null;
         }
 
         if ($this->has('milestone_titles') && is_array($this->input('milestone_titles'))) {
@@ -63,6 +69,13 @@ class UpdateClientProjectRequest extends FormRequest
                     ->ignore($project),
             ],
             'price' => ['required', 'numeric', 'min:0', 'regex:/^\d+(\.\d{1,2})?$/'],
+            'deadline' => [
+                'sometimes',
+                'nullable',
+                'date',
+                'after_or_equal:today',
+                'before_or_equal:'.now()->addYears(2)->toDateString(),
+            ],
             'milestones_count' => ['required', 'integer', 'min:0', 'max:100'],
             'milestone_titles' => ['present', 'array', 'size:'.$this->input('milestones_count')],
             'milestone_titles.*' => ['required', 'string', 'min:2', 'max:150', 'regex:/\pL/u'],

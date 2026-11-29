@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Settings;
 
+use App\Models\Client;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -29,7 +30,7 @@ class ProfileUpdateTest extends TestCase
             ->actingAs($user)
             ->patch('/settings/profile', [
                 'name' => 'Test User',
-                'email' => 'test@example.com',
+                'email' => 'test@gmail.com',
             ]);
 
         $response
@@ -39,13 +40,40 @@ class ProfileUpdateTest extends TestCase
         $user->refresh();
 
         $this->assertSame('Test User', $user->name);
-        $this->assertSame('test@example.com', $user->email);
+        $this->assertSame('test@gmail.com', $user->email);
         $this->assertNull($user->email_verified_at);
+    }
+
+    public function test_client_can_update_company_name()
+    {
+        $client = Client::create([
+            'company_name' => 'Old Company',
+            'email' => 'client@gmail.com',
+        ]);
+        $user = User::factory()->create([
+            'name' => 'Client User',
+            'email' => $client->email,
+            'role' => 'user',
+        ]);
+
+        $response = $this
+            ->actingAs($user)
+            ->patch('/settings/profile', [
+                'name' => 'Client User',
+                'email' => 'client@gmail.com',
+                'company_name' => 'Updated Company',
+            ]);
+
+        $response
+            ->assertSessionHasNoErrors()
+            ->assertRedirect('/settings/profile');
+
+        $this->assertSame('Updated Company', $client->fresh()->company_name);
     }
 
     public function test_email_verification_status_is_unchanged_when_the_email_address_is_unchanged()
     {
-        $user = User::factory()->create();
+        $user = User::factory()->create(['email' => 'existing@gmail.com']);
 
         $response = $this
             ->actingAs($user)

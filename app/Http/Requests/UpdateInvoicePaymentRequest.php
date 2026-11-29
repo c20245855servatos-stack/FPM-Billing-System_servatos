@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Support\InputSanitizer;
 use Illuminate\Foundation\Http\FormRequest;
 
 class UpdateInvoicePaymentRequest extends FormRequest
@@ -14,12 +15,16 @@ class UpdateInvoicePaymentRequest extends FormRequest
     protected function prepareForValidation(): void
     {
         if ($this->has('amount_paid')) {
-            $raw = preg_replace('/[^\d.]/', '', (string) $this->amount_paid);
-            $this->merge(['amount_paid' => $raw !== '' ? (float) $raw : $this->amount_paid]);
+            $this->merge([
+                'amount_paid' => InputSanitizer::currency($this->input('amount_paid')),
+            ]);
         }
 
         if ($this->has('method')) {
-            $this->merge(['method' => strtolower(trim((string) $this->method))]);
+            $method = $this->input('method');
+            $this->merge([
+                'method' => is_string($method) ? strtolower(trim(strip_tags($method))) : $method,
+            ]);
         }
     }
 

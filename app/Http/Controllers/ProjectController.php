@@ -22,6 +22,7 @@ class ProjectController extends Controller
             'id'                   => $project->id,
             'name'                 => $project->name,
             'description'          => $project->description,
+            'deadline'             => $project->deadline?->toDateString(),
             'price'                => (float) $project->price,
             'default_tax_rate'     => (float) $project->default_tax_rate,
             'admin_counter_price'  => $project->admin_counter_price  ? (float) $project->admin_counter_price  : null,
@@ -53,13 +54,23 @@ class ProjectController extends Controller
     {
         if (request()->expectsJson()) {
             return response()->json(
-                Project::with('client')->active()->latest()->paginate(10)// SALA  - NEED FURTHER OPTIMIZATION
+                Project::query()
+                    ->select([
+                        'id', 'client_id', 'name', 'description', 'deadline', 'price',
+                        'default_tax_rate', 'admin_counter_price', 'client_counter_price',
+                        'last_counter_by', 'approval_status', 'archived_at',
+                    ])
+                    ->with('client:id,company_name')
+                    ->active()
+                    ->latest()
+                    ->paginate(10)
             );
         }
 
         $showArchived = request()->boolean('show_archived');
 
-        $query = Project::with('client')// SALA  - NEED FURTHER OPTIMIZATION
+        $query = Project::query()
+            ->with('client:id,company_name')
             ->with(['milestones' => fn ($q) => $q->with('invoice.payments')->orderBy('id')])
             ->withCount('milestones')
             ->latest();
@@ -114,7 +125,7 @@ class ProjectController extends Controller
 
         $projects = $client
             ? $client->projects()
-                ->with(['milestones' => fn ($q) => $q->with('invoice.payments')->orderBy('id')])// SALA  - NEED FURTHER OPTIMIZATION
+                ->with(['milestones' => fn ($q) => $q->with('invoice.payments')->orderBy('id')])
                 ->withCount('milestones')
                 ->active()
                 ->latest()
@@ -133,6 +144,7 @@ class ProjectController extends Controller
                     'id'                   => $p->id,
                     'name'                 => $p->name,
                     'description'          => $p->description,
+                    'deadline'             => $p->deadline?->toDateString(),
                     'price'                => (float) $p->price,
                     'default_tax_rate'     => (float) $p->default_tax_rate,
                     'admin_counter_price'  => $p->admin_counter_price  ? (float) $p->admin_counter_price  : null,
@@ -185,7 +197,7 @@ class ProjectController extends Controller
     {
         // HLING FORM REQUEST
         $data = request()->validate([
-            'admin_counter_price' => ['required', 'numeric', 'min:0.01', 'regex:/^\d+(\.\d{1,2})?$/'],
+            'admin_counter_price' => ['required', 'numeric', 'min:0.01', 'max:9999999999.99', 'regex:/^\d+(\.\d{1,2})?$/'],
         ]);
 
         // ADD DB TRANSACTION/ LOCK FOR UPDATE
@@ -211,7 +223,7 @@ class ProjectController extends Controller
         }
 
         $data = request()->validate([
-            'client_counter_price' => ['required', 'numeric', 'min:0.01', 'regex:/^\d+(\.\d{1,2})?$/'],
+            'client_counter_price' => ['required', 'numeric', 'min:0.01', 'max:9999999999.99', 'regex:/^\d+(\.\d{1,2})?$/'],
         ]);
 
         $project->update([

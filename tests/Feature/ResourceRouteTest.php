@@ -77,6 +77,7 @@ class ResourceRouteTest extends TestCase
                 'name' => 'New client project',
                 'client_id' => $otherClient->id,
                 'price' => '125.00',
+                'deadline' => now()->addMonth()->toDateString(),
             ])
             ->assertRedirect(route('projects.mine'));
 
@@ -265,5 +266,81 @@ class ResourceRouteTest extends TestCase
             ->get(route('clients.index'))
             ->assertOk()
             ->assertSee('Client 16');
+    }
+
+    public function test_form_requests_reject_array_values_before_they_can_be_coerced(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $client = Client::create([
+            'company_name' => 'Input Validation Client',
+            'email' => 'input-validation@example.com',
+        ]);
+        $project = Project::create([
+            'client_id' => $client->id,
+            'name' => 'Input Validation Project',
+        ]);
+        $milestone = ProjectMilestone::create([
+            'project_id' => $project->id,
+            'title' => 'Input Validation Milestone',
+            'amount' => 100,
+            'due_date' => today()->addMonth()->toDateString(),
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('clients.store'), [
+                'company_name' => ['Unexpected'],
+                'email' => 'invalid-company@example.com',
+            ])
+            ->assertSessionHasErrors('company_name');
+
+        $this->actingAs($admin)
+            ->postJson(route('milestones.store'), [
+                'project_id' => [$project->id],
+                'title' => 'Unexpected project id',
+                'amount' => '10.00',
+                'due_date' => today()->addMonth()->toDateString(),
+            ])
+            ->assertStatus(422);
+
+        $this->actingAs($admin)
+            ->postJson(route('invoices.store'), [
+                'milestone_id' => $milestone->id,
+                'tax_rate' => ['12'],
+            ])
+            ->assertStatus(422);
+
+        $this->assertDatabaseMissing('clients', ['email' => 'invalid-company@example.com']);
+        $this->assertDatabaseMissing('invoices', ['milestone_id' => $milestone->id]);
+    }
+
+    public function test_invoice_search_rejects_non_string_query_input(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $this->actingAs($admin)
+            ->getJson(route('invoices.index', ['search' => ['Unexpected']]))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('search');
+    }
+
+    public function test_admin_project_update_rejects_array_client_ids(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $client = Client::create([
+            'company_name' => 'Project Update Client',
+            'email' => 'project-update@example.com',
+        ]);
+        $project = Project::create([
+            'client_id' => $client->id,
+            'name' => 'Project Update Validation',
+            'approval_status' => 'accepted',
+        ]);
+
+        $this->actingAs($admin)
+            ->patch(route('projects.update', $project), [
+                'client_id' => [$client->id],
+                'name' => 'Updated Project Name',
+            ])
+            ->assertSessionHasErrors('client_id');
     }
 }

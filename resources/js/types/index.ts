@@ -4,6 +4,7 @@ export interface Auth {
     user: User;
     role: 'admin' | 'user';
     hasProjects: boolean;
+    companyName?: string | null;
 }
 
 export interface BreadcrumbItem {

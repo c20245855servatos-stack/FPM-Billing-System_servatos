@@ -1,6 +1,7 @@
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import * as React from 'react';
-import { ArrowLeft, ArrowRight, BriefcaseBusiness, Check, FolderKanban, Sparkles } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, FolderKanban, Sparkles } from 'lucide-react';
+import AppLogoIcon from '@/components/app-logo-icon';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -15,15 +16,29 @@ type Client = {
 type ProjectForm = {
     name: string;
     price: string;
-    description: string;
+    deadline: string;
     default_tax_rate: string;
 };
+
+function dateInputValue(date: Date): string {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+}
+
+const today = dateInputValue(new Date());
+const deadlineMaximum = (() => {
+    const date = new Date();
+    date.setFullYear(date.getFullYear() + 2);
+    return dateInputValue(date);
+})();
 
 export default function CreateProject({ clients }: { clients: Client[] }) {
     const { data, setData, post, processing, errors } = useForm<ProjectForm>({
         name: '',
         price: '',
-        description: '',
+        deadline: '',
         default_tax_rate: '12',
     });
     const { flash } = usePage<SharedData & { flash: { success?: string } }>().props;
@@ -34,7 +49,7 @@ export default function CreateProject({ clients }: { clients: Client[] }) {
             onSuccess: () => {
                 setData('name', '');
                 setData('price', '');
-                setData('description', '');
+                setData('deadline', '');
                 setData('default_tax_rate', '12');
             },
         });
@@ -43,16 +58,14 @@ export default function CreateProject({ clients }: { clients: Client[] }) {
     return (
         <>
             <Head title="Create project" />
-            <main className="min-h-screen bg-gradient-to-br from-slate-50 via-cyan-50/40 to-white dark:from-background dark:via-cyan-950/10 dark:to-background">
-                <header className="border-b bg-background">
+            <main className="min-h-screen bg-background">
+                <header className="border-b border-sidebar-border bg-sidebar text-sidebar-foreground">
                     <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5 sm:px-8">
                         <Link href="/" className="flex items-center gap-2.5 font-semibold tracking-tight">
-                            <span className="flex size-9 items-center justify-center rounded-xl bg-primary text-primary-foreground">
-                                <BriefcaseBusiness className="size-4" />
-                            </span>
-                            <span>FPM Billing</span>
+                            <AppLogoIcon className="size-9" lightOnDark />
+                            <span>Jaesir Freelancer</span>
                         </Link>
-                        <span className="hidden text-sm text-muted-foreground sm:inline">Project workspace</span>
+                        <span className="hidden text-sm text-sidebar-foreground/75 sm:inline">Project workspace</span>
                     </div>
                 </header>
 
@@ -66,7 +79,7 @@ export default function CreateProject({ clients }: { clients: Client[] }) {
                             Back to dashboard
                         </Link>
 
-                        <div className="mb-5 flex size-12 items-center justify-center rounded-full bg-cyan-100 text-cyan-700 ring-8 ring-cyan-50 dark:bg-cyan-950 dark:text-cyan-300 dark:ring-cyan-950/30">
+                        <div className="mb-5 flex size-12 items-center justify-center rounded-2xl bg-secondary/10 text-secondary ring-8 ring-secondary/5">
                             <FolderKanban className="size-6" />
                         </div>
                         <p className="mb-3 text-sm font-semibold uppercase tracking-[0.18em] text-primary">Projects</p>
@@ -93,7 +106,7 @@ export default function CreateProject({ clients }: { clients: Client[] }) {
                         </div>
 
                         <div className="mt-10 inline-flex items-center gap-2 rounded-full border bg-background px-3.5 py-2 text-sm text-muted-foreground">
-                            <Sparkles className="size-4 text-primary" />
+                            <Sparkles className="size-4 text-secondary" />
                             Simple setup, ready for billing
                         </div>
                     </section>
@@ -110,7 +123,7 @@ export default function CreateProject({ clients }: { clients: Client[] }) {
                         </CardHeader>
                         <CardContent>
                             {flash.success && (
-                                <div className="mb-5 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300">
+                                <div className="mb-5 rounded-lg border border-secondary/40 bg-secondary/10 px-4 py-3 text-sm font-medium text-foreground dark:border-secondary/30 dark:bg-secondary/20">
                                     {flash.success}
                                 </div>
                             )}
@@ -184,24 +197,28 @@ export default function CreateProject({ clients }: { clients: Client[] }) {
                                 </div>
 
                                 <div className="space-y-2">
-                                    <Label htmlFor="description">Description <span className="text-muted-foreground text-xs">(optional)</span></Label>
-                                    <textarea
-                                        id="description"
-                                        rows={3}
-                                        value={data.description}
-                                        onChange={(event) => setData('description', event.target.value)}
-                                        placeholder="Describe the project scope, deliverables, or any notes for the admin..."
-                                        className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 resize-none"
-                                        aria-invalid={Boolean(errors.description)}
+                                    <Label htmlFor="deadline">Project deadline</Label>
+                                    <Input
+                                        id="deadline"
+                                        type="date"
+                                        min={today}
+                                        max={deadlineMaximum}
+                                        value={data.deadline}
+                                        onChange={(event) => setData('deadline', event.target.value)}
+                                        aria-invalid={Boolean(errors.deadline)}
+                                        className="h-11"
                                     />
-                                    {errors.description && (
-                                        <p className="text-sm font-medium text-destructive">{errors.description}</p>
+                                    {errors.deadline && (
+                                        <p className="text-sm font-medium text-destructive">{errors.deadline}</p>
+                                    )}
+                                    {!errors.deadline && (
+                                        <p className="text-xs text-muted-foreground"></p>
                                     )}
                                 </div>
 
                                 <div className="rounded-lg border bg-muted/40 p-4">
                                     <div className="flex gap-3">
-                                        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-background text-primary">
+                                        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-background text-secondary">
                                             <Check className="size-4" />
                                         </span>
                                         <p className="text-sm leading-6 text-muted-foreground">

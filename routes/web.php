@@ -30,15 +30,42 @@ Route::middleware(['auth'])->group(function () {
             // Paid revenue follows actual recorded payments, including partial payments.
             $paidFromInvoices = (float) InvoicePayment::sum('amount_paid');
 
-            $paidFromNoInvoice = ProjectMilestone::where('status', 'paid')
-                ->whereDoesntHave('invoice')
+            $unbilledMilestones = ProjectMilestone::whereDoesntHave('invoice')
                 ->with('project')
-                ->get()
-                ->sum(function ($milestone) {
-                    $taxRate = (float) ($milestone->project?->default_tax_rate ?? 0.12);
-                    $amount  = (float) $milestone->amount;
-                    return round($amount + $amount * $taxRate, 2);
-                });
+                ->get();
+            $milestoneTotal = static function (ProjectMilestone $milestone): float {
+                $taxRate = (float) ($milestone->project?->default_tax_rate ?? 0.12);
+                $amount = (float) $milestone->amount;
+
+                return round($amount + $amount * $taxRate, 2);
+            };
+            $paidFromNoInvoice = $unbilledMilestones
+                ->where('status', 'paid')
+                ->sum($milestoneTotal);
+
+            $invoicePayments = InvoicePayment::query()
+                ->select('invoice_id')
+                ->selectRaw('SUM(amount_paid) as total_paid')
+                ->groupBy('invoice_id');
+            $invoiceUnpaidAmount = (float) Invoice::query()
+                ->leftJoinSub($invoicePayments, 'payment_totals', fn ($join) => $join
+                    ->on('invoices.id', '=', 'payment_totals.invoice_id'))
+                ->selectRaw("
+                    COALESCE(SUM(CASE
+                        WHEN invoices.status = 'paid' AND COALESCE(payment_totals.total_paid, 0) = 0 THEN 0
+                        WHEN COALESCE(payment_totals.total_paid, 0) >= invoices.total_amount_due THEN 0
+                        ELSE invoices.total_amount_due - COALESCE(payment_totals.total_paid, 0)
+                    END), 0) as unpaid_amount
+                ")
+                ->value('unpaid_amount');
+
+            $now = now();
+            $totalBilled = (float) Invoice::sum('total_amount_due')
+                + $unbilledMilestones->sum($milestoneTotal);
+            $unpaidAmount = $invoiceUnpaidAmount
+                + $unbilledMilestones
+                    ->where('status', '!=', 'paid')
+                    ->sum($milestoneTotal);
 
             return Inertia::render('dashboard', [
                 'role'    => 'admin',
@@ -47,6 +74,18 @@ Route::middleware(['auth'])->group(function () {
                     'projects'     => Project::where('approval_status', 'accepted')->active()->count(),
                     'unpaid'       => Invoice::whereIn('status', ['unpaid', 'partial'])->count(),
                     'paid_amount'  => round($paidFromInvoices + $paidFromNoInvoice, 2),
+                ],
+                'revenueReport' => [
+                    'weekly_paid' => round((float) InvoicePayment::whereBetween('paid_at', [
+                        $now->copy()->startOfWeek(),
+                        $now,
+                    ])->sum('amount_paid'), 2),
+                    'monthly_paid' => round((float) InvoicePayment::whereBetween('paid_at', [
+                        $now->copy()->startOfMonth(),
+                        $now,
+                    ])->sum('amount_paid'), 2),
+                    'total_billed' => round($totalBilled, 2),
+                    'unpaid_amount' => round($unpaidAmount, 2),
                 ],
                 'recentInvoices' => $invoices->map(fn (Invoice $invoice) => [
                     'id'        => $invoice->id,

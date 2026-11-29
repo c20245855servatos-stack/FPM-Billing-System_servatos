@@ -29,6 +29,7 @@ type Milestone = {
 type Project = {
     id: number;
     name: string;
+    deadline?: string | null;
     price: number;
     default_tax_rate: number;
     milestones_count: number;
@@ -68,6 +69,28 @@ function splitMilestoneAmount(total: string, count: string): number[] {
 
 const currency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'PHP' });
 
+function formatDeadline(deadline?: string | null): string {
+    if (!deadline) return 'No deadline';
+    const date = new Date(`${deadline}T00:00:00`);
+    return Number.isNaN(date.getTime())
+        ? deadline
+        : new Intl.DateTimeFormat('en-US', { year: 'numeric', month: 'short', day: 'numeric' }).format(date);
+}
+
+function dateInputValue(date: Date): string {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+}
+
+const today = dateInputValue(new Date());
+const deadlineMaximum = (() => {
+    const date = new Date();
+    date.setFullYear(date.getFullYear() + 2);
+    return dateInputValue(date);
+})();
+
 function paidAmountForMilestone(milestone: Milestone, taxRate: number): number {
     if (milestone.amount_paid > 0) return milestone.amount_paid;
     if (milestone.status === 'paid' && milestone.total_due === null) {
@@ -77,15 +100,15 @@ function paidAmountForMilestone(milestone: Milestone, taxRate: number): number {
 }
 
 const approvalColor: Record<ApprovalStatus, string> = {
-    pending:  'border-amber-300 bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300',
-    accepted: 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300',
-    rejected: 'border-red-300 bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300',
+    pending:  'border-secondary/40 bg-secondary/10 text-secondary dark:bg-secondary/20 dark:text-foreground',
+    accepted: 'border-primary/40 bg-primary/10 text-foreground dark:bg-primary/20',
+    rejected: 'border-border bg-muted text-muted-foreground dark:bg-muted dark:text-muted-foreground',
 };
 
 const milestoneColor: Record<Milestone['status'], string> = {
     pending:  'text-muted-foreground',
-    invoiced: 'border-cyan-300 bg-cyan-50 text-cyan-700 dark:bg-cyan-950 dark:text-cyan-300',
-    paid:     'border-emerald-300 bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300',
+    invoiced: 'border-secondary/40 bg-secondary/10 text-secondary dark:bg-secondary/20 dark:text-foreground',
+    paid:     'border-primary/40 bg-primary/10 text-foreground dark:bg-primary/20',
 };
 
 // ─── small components ────────────────────────────────────────────────────────
@@ -206,12 +229,12 @@ function ReceiptSummary({ milestones, milestones_count, default_tax_rate }: { mi
             <div className="flex justify-between border-t pt-1 font-semibold text-foreground">
                 <span>Total amount due</span><span>{currency.format(totalDue)}</span>
             </div>
-            <div className="flex justify-between text-emerald-700 dark:text-emerald-400">
+            <div className="flex justify-between text-secondary dark:text-foreground">
                 <span>Paid</span><span>{currency.format(totalPaid)}</span>
             </div>
             <div className="flex justify-between border-t pt-1 font-bold text-foreground">
                 <span>Balance</span>
-                <span className={balance <= 0 ? 'text-emerald-700 dark:text-emerald-400' : ''}>
+                <span className={balance <= 0 ? 'text-secondary dark:text-foreground' : ''}>
                     {currency.format(Math.max(balance, 0))}{balance <= 0 ? ' ✓' : ''}
                 </span>
             </div>
@@ -226,6 +249,7 @@ function EditProjectDialog({ project, endpoint }: { project: Project; endpoint: 
     const { data, setData, patch, processing, errors } = useForm({
         name: project.name,
         price: String(project.price),
+        deadline: project.deadline ?? '',
         milestones_count: String(project.milestones_count),
         milestone_titles: project.milestones.map(m => m.title),
     });
@@ -281,6 +305,20 @@ function EditProjectDialog({ project, endpoint }: { project: Project; endpoint: 
                                 aria-invalid={Boolean(errors.price)}
                             />
                             {errors.price && <p className="text-sm text-destructive">{errors.price}</p>}
+                        </div>
+                        <div className="space-y-2">
+                            <Label htmlFor={`deadline-${project.id}`}>Project deadline</Label>
+                            <Input
+                                id={`deadline-${project.id}`}
+                                type="date"
+                                min={today}
+                                max={deadlineMaximum}
+                                value={data.deadline}
+                                onChange={e => setData('deadline', e.target.value)}
+                                aria-invalid={Boolean(errors.deadline)}
+                            />
+                            {errors.deadline && <p className="text-sm text-destructive">{errors.deadline}</p>}
+                            {!errors.deadline && <p className="text-xs text-muted-foreground">Choose a date within the next 2 years.</p>}
                         </div>
                         <div className="space-y-2">
                             <Label htmlFor={`pmcount-${project.id}`}>Number of milestones</Label>
@@ -371,6 +409,7 @@ function PaginationBar({ pagination }: { pagination: Pagination }) {
 
 function AdminProjectRow({ project }: { project: Project }) {
     const [expanded, setExpanded] = React.useState(false);
+    const taxRate = project.default_tax_rate;
 
     return (
         <>
@@ -378,7 +417,7 @@ function AdminProjectRow({ project }: { project: Project }) {
             <tr className={`border-b transition-colors hover:bg-muted/40 ${project.is_archived ? 'opacity-60' : ''}`}>
                 <td className="px-4 py-3">
                     <div className="font-medium">{project.name}</div>
-                    <div className="text-xs text-muted-foreground">{project.client ?? '—'}</div>
+                    <div className="text-xs text-muted-foreground">{project.client ?? '—'} · Deadline: {formatDeadline(project.deadline)}</div>
                 </td>
                 <td className="px-4 py-3 text-sm">{currency.format(project.price)}</td>
                 <td className="px-4 py-3">
@@ -406,7 +445,7 @@ function AdminProjectRow({ project }: { project: Project }) {
                         const balance   = Math.max(totalDue - totalPaid, 0);
                         const paid      = balance <= 0;
                         return (
-                            <div className={`text-sm font-semibold ${paid ? 'text-emerald-600 dark:text-emerald-400' : 'text-foreground'}`}>
+                            <div className={`text-sm font-semibold ${paid ? 'text-secondary dark:text-foreground' : 'text-foreground'}`}>
                                 {paid ? '✓ Fully paid' : currency.format(balance)}
                             </div>
                         );
@@ -428,7 +467,7 @@ function AdminProjectRow({ project }: { project: Project }) {
                                 <Button
                                     size="sm"
                                     variant="outline"
-                                    className="h-7 border-amber-300 px-2 text-xs text-amber-700 hover:bg-amber-50 dark:text-amber-400"
+                                    className="h-7 border-secondary/40 px-2 text-xs text-secondary hover:bg-secondary/10 dark:text-foreground dark:hover:bg-secondary/20"
                                     onClick={() => router.patch(`/projects/${project.id}/archive`, {}, { preserveScroll: true })}
                                 >
                                     <FolderX className="size-3" /> Archive
@@ -440,7 +479,7 @@ function AdminProjectRow({ project }: { project: Project }) {
                             <Button
                                 size="sm"
                                 variant="outline"
-                                className="h-7 border-cyan-300 px-2 text-xs text-cyan-700 hover:bg-cyan-50 dark:text-cyan-400"
+                                className="h-7 border-secondary/50 px-2 text-xs text-secondary hover:bg-secondary/10"
                                 onClick={() => router.patch(`/projects/${project.id}/unarchive`, {}, { preserveScroll: true })}
                             >
                                 <RotateCcw className="size-3" /> Restore
@@ -528,7 +567,7 @@ function AdminCard({ project, taxRate, subtotal, totalTax, totalDue, totalPaid, 
                             )}
                         </div>
                         <p className="mt-0.5 text-xs text-muted-foreground">
-                            {project.client ?? '—'} · {project.milestones_count} milestone{project.milestones_count === 1 ? '' : 's'}
+                            {project.client ?? '—'} · {project.milestones_count} milestone{project.milestones_count === 1 ? '' : 's'} · Deadline: {formatDeadline(project.deadline)}
                         </p>
                     </div>
                 </button>
@@ -549,7 +588,7 @@ function AdminCard({ project, taxRate, subtotal, totalTax, totalDue, totalPaid, 
                                 </div>
                                 <div className="text-right">
                                     <p className="text-xs text-muted-foreground">Balance</p>
-                                    <p className={`font-bold ${fullyPaid ? 'text-emerald-600 dark:text-emerald-400' : ''}`}>
+                                    <p className={`font-bold ${fullyPaid ? 'text-secondary dark:text-foreground' : ''}`}>
                                         {fullyPaid ? '✓ Paid' : currency.format(Math.max(balance, 0))}
                                     </p>
                                 </div>
@@ -566,7 +605,7 @@ function AdminCard({ project, taxRate, subtotal, totalTax, totalDue, totalPaid, 
                         {canArchive && (
                             <Button
                                 size="sm" variant="outline"
-                                className="h-7 border-amber-300 px-2 text-xs text-amber-700 hover:bg-amber-50 dark:text-amber-400"
+                                className="h-7 border-secondary/40 px-2 text-xs text-secondary hover:bg-secondary/10 dark:text-foreground dark:hover:bg-secondary/20"
                                 onClick={() => router.patch(`/projects/${project.id}/archive`, {}, { preserveScroll: true })}
                             >
                                 <FolderX className="size-3" /> Archive
@@ -575,7 +614,7 @@ function AdminCard({ project, taxRate, subtotal, totalTax, totalDue, totalPaid, 
                         {project.is_archived && (
                             <Button
                                 size="sm" variant="outline"
-                                className="h-7 border-cyan-300 px-2 text-xs text-cyan-700 hover:bg-cyan-50 dark:text-cyan-400"
+                                className="h-7 border-secondary/50 px-2 text-xs text-secondary hover:bg-secondary/10"
                                 onClick={() => router.patch(`/projects/${project.id}/unarchive`, {}, { preserveScroll: true })}
                             >
                                 <RotateCcw className="size-3" /> Restore
@@ -623,14 +662,14 @@ function AdminCard({ project, taxRate, subtotal, totalTax, totalDue, totalPaid, 
                                                 {milestone.invoice_id ? (
                                                     <Link
                                                         href={`/invoices?invoice_id=${milestone.invoice_id}`}
-                                                        className="text-sm font-medium text-primary underline-offset-4 hover:underline"
+                                                        className="text-sm font-medium text-foreground underline-offset-4 hover:underline"
                                                     >
                                                         View invoice #{milestone.invoice_id}
                                                     </Link>
                                                 ) : project.approval_status === 'accepted' && !project.is_archived ? (
                                                     <Link
                                                         href={`/invoices?milestone_id=${milestone.id}`}
-                                                        className="text-sm font-medium text-primary underline-offset-4 hover:underline"
+                                                        className="text-sm font-medium text-foreground underline-offset-4 hover:underline"
                                                     >
                                                         Create invoice
                                                     </Link>
@@ -667,10 +706,10 @@ function AdminCard({ project, taxRate, subtotal, totalTax, totalDue, totalPaid, 
                                 <div className="flex justify-between font-semibold border-t pt-2 mt-1">
                                     <span>Total amount due</span><span>{currency.format(totalDue)}</span>
                                 </div>
-                                <div className="flex justify-between text-emerald-700 dark:text-emerald-400">
+                                <div className="flex justify-between text-secondary dark:text-foreground">
                                     <span>Paid</span><span>{currency.format(totalPaid)}</span>
                                 </div>
-                                <div className={`flex justify-between font-bold border-t pt-2 mt-1 ${fullyPaid ? 'text-emerald-700 dark:text-emerald-400' : ''}`}>
+                                <div className={`flex justify-between font-bold border-t pt-2 mt-1 ${fullyPaid ? 'text-secondary dark:text-foreground' : ''}`}>
                                     <span>Balance</span>
                                     <span>{fullyPaid ? '✓ Fully paid' : currency.format(Math.max(balance, 0))}</span>
                                 </div>
@@ -698,7 +737,7 @@ export default function Projects({ projects, pagination, show_archived = false }
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Projects" />
-            <div className="flex flex-1 flex-col gap-6 bg-slate-50/60 p-4 md:p-6 dark:bg-background">
+            <div className="flex flex-1 flex-col gap-6 bg-background p-4 md:p-6">
 
                 {/* ── Header ── */}
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -816,12 +855,15 @@ export default function Projects({ projects, pagination, show_archived = false }
                                                 <span className="text-xs text-muted-foreground">
                                                     {project.milestones_count} milestone{project.milestones_count === 1 ? '' : 's'}
                                                 </span>
+                                                <span className="text-xs text-muted-foreground">
+                                                    Deadline: {formatDeadline(project.deadline)}
+                                                </span>
                                             </div>
                                         </div>
                                         <div className="text-right shrink-0">
                                             <p className="text-xl font-bold">{currency.format(project.price)}</p>
                                             {fullyPaid && (
-                                                <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400 mt-0.5">✓ Fully paid</p>
+                                                <p className="text-xs font-medium text-secondary dark:text-foreground mt-0.5">✓ Fully paid</p>
                                             )}
                                         </div>
                                     </div>
@@ -887,11 +929,11 @@ export default function Projects({ projects, pagination, show_archived = false }
                                                     <span>Total amount due</span>
                                                     <span>{currency.format(totalDue)}</span>
                                                 </div>
-                                                <div className="flex justify-between text-emerald-700 dark:text-emerald-400">
+                                                <div className="flex justify-between text-secondary dark:text-foreground">
                                                     <span>Paid</span>
                                                     <span>{currency.format(totalPaid)}</span>
                                                 </div>
-                                                <div className={`flex justify-between font-bold border-t pt-2 mt-1 ${fullyPaid ? 'text-emerald-700 dark:text-emerald-400' : ''}`}>
+                                                <div className={`flex justify-between font-bold border-t pt-2 mt-1 ${fullyPaid ? 'text-secondary dark:text-foreground' : ''}`}>
                                                     <span>Balance</span>
                                                     <span>{fullyPaid ? '✓ Fully paid' : currency.format(Math.max(balance, 0))}</span>
                                                 </div>

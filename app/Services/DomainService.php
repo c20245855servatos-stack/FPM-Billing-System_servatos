@@ -7,6 +7,8 @@ use App\Models\Project;
 use App\Models\ProjectMilestone;
 use App\Models\Invoice;
 use App\Models\InvoicePayment;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 
 class DomainService
 {
@@ -86,13 +88,21 @@ class DomainService
      *  SANITIZATION HELPERS
      * ============================================================ */
 
-    public function sanitizeEmail(string $email): string
+    public function sanitizeEmail(mixed $email): string
     {
         return $this->clients->sanitizeEmail($email);
     }
 
-    public function formatCurrency(float $value): float
+    public function formatCurrency(mixed $value): float
     {
-        return round($value, 2);
+        Validator::make(['amount' => $value], [
+            'amount' => ['required', 'numeric', 'min:0', 'max:9999999999.99'],
+        ])->validate();
+
+        if (! is_numeric($value) || ! is_finite((float) $value)) {
+            throw ValidationException::withMessages(['amount' => ['A valid finite amount is required.']]);
+        }
+
+        return round((float) $value, 2);
     }
 }

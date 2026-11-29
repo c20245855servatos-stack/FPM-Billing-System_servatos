@@ -19,6 +19,13 @@ class InvoiceController extends Controller
 
     public function index()
     {
+        $filters = request()->validate([
+            'status' => ['sometimes', 'nullable', 'string', 'in:all,unpaid,partial,paid'],
+            'search' => ['sometimes', 'nullable', 'string', 'max:150'],
+            'invoice_id' => ['sometimes', 'nullable', 'integer', 'min:1'],
+            'milestone_id' => ['sometimes', 'nullable', 'integer', 'min:1'],
+        ]);
+
         $user    = request()->user();
         $isAdmin = $user?->isAdmin();
 
@@ -41,15 +48,12 @@ class InvoiceController extends Controller
             ->pluck('aggregate', 'status')
             ->all();
 
-        $statusFilter = request()->query('status', 'all');
-        if (! in_array($statusFilter, ['all', 'unpaid', 'partial', 'paid'], true)) {
-            $statusFilter = 'all';
-        }
+        $statusFilter = $filters['status'] ?? 'all';
         if ($statusFilter !== 'all') {
             $invoiceQuery->where('status', $statusFilter);
         }
 
-        $search = trim((string) request()->query('search', ''));
+        $search = trim($filters['search'] ?? '');
         if ($search !== '') {
             $invoiceQuery->where(function ($query) use ($search) {
                 $matchRelated = function ($milestoneQuery) use ($search) {
@@ -69,8 +73,8 @@ class InvoiceController extends Controller
             });
         }
 
-        $invoiceId = request()->query('invoice_id');
-        if (ctype_digit((string) $invoiceId)) {
+        $invoiceId = $filters['invoice_id'] ?? null;
+        if ($invoiceId !== null) {
             $invoiceQuery->whereKey((int) $invoiceId);
         }
 
@@ -101,8 +105,8 @@ class InvoiceController extends Controller
                 ])
             : collect();
         $selectedMilestoneId = null;
-        $requestedMilestoneId = request()->query('milestone_id');
-        if ($isAdmin && ctype_digit((string) $requestedMilestoneId)) {
+        $requestedMilestoneId = $filters['milestone_id'] ?? null;
+        if ($isAdmin && $requestedMilestoneId !== null) {
             $requestedId = (int) $requestedMilestoneId;
             if ($availableMilestones->contains('id', $requestedId)) {
                 $selectedMilestoneId = $requestedId;

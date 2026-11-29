@@ -9,13 +9,14 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Project extends Model
 {
-    protected $fillable = ['client_id', 'name', 'description', 'price', 'default_tax_rate', 'admin_counter_price', 'client_counter_price', 'last_counter_by', 'client_agreed_at', 'approval_status', 'archived_at'];
+    protected $fillable = ['client_id', 'name', 'description', 'deadline', 'price', 'default_tax_rate', 'admin_counter_price', 'client_counter_price', 'last_counter_by', 'client_agreed_at', 'approval_status', 'archived_at'];
 
     protected $casts = [
         'price'               => 'decimal:2',
         'default_tax_rate'    => 'decimal:4',
         'admin_counter_price' => 'decimal:2',
         'client_counter_price'=> 'decimal:2',
+        'deadline'            => 'date',
         'archived_at'         => 'datetime',
         'client_agreed_at'    => 'datetime',
     ];

@@ -38,6 +38,9 @@ class HandleInertiaRequests extends Middleware
     public function share(Request $request): array
     {
         [$message, $author] = str(Inspiring::quotes()->random())->explode('-');
+        $client = $request->user()?->isUser()
+            ? Client::where('email', $request->user()->email)->first()
+            : null;
 
         return array_merge(parent::share($request), [
             ...parent::share($request),
@@ -46,6 +49,7 @@ class HandleInertiaRequests extends Middleware
             'auth' => [
                 'user' => $request->user(),
                 'role' => $request->user()?->role,
+                'companyName' => $client?->company_name,
                 'hasProjects' => fn () => $request->user()?->isUser()
                     && Client::where('email', $request->user()->email)->whereHas('projects')->exists(),
             ],

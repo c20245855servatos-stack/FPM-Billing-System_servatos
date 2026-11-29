@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Settings;
 
 use App\Models\User;
+use App\Support\InputSanitizer;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -14,11 +15,14 @@ class ProfileUpdateRequest extends FormRequest
         $patch = [];
 
         if ($this->has('name')) {
-            $patch['name'] = trim(strip_tags((string) $this->name));
+            $patch['name'] = InputSanitizer::text($this->input('name'));
         }
 
         if ($this->has('email')) {
-            $patch['email'] = strtolower(trim(strip_tags((string) $this->email)));
+            $patch['email'] = InputSanitizer::email($this->input('email'));
+        }
+        if ($this->has('company_name')) {
+            $patch['company_name'] = InputSanitizer::text($this->input('company_name'));
         }
 
         if ($patch) {
@@ -47,6 +51,13 @@ class ProfileUpdateRequest extends FormRequest
                 'max:255',
                 Rule::unique(User::class)->ignore($this->user()->id),
             ],
+            'company_name' => [
+                'sometimes',
+                'string',
+                'min:2',
+                'max:150',
+                'regex:/\pL/u',
+            ],
         ];
     }
 
@@ -55,6 +66,7 @@ class ProfileUpdateRequest extends FormRequest
         return [
             'name.regex'  => 'The name must contain at least one letter.',
             'email.email' => 'Please enter a valid email address.',
+            'company_name.regex' => 'The company name must contain at least one letter.',
         ];
     }
 }

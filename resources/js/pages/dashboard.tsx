@@ -1,9 +1,11 @@
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, Link, usePage } from '@inertiajs/react';
+import { useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
     ArrowRight, BadgeCheck, CircleDollarSign, ClipboardList,
     FolderKanban, ReceiptText, TrendingUp, Users, Wallet,
@@ -37,11 +39,13 @@ type RecentProject = {
 type AdminProps = {
     role: 'admin';
     summary: { clients: number; projects: number; unpaid: number; paid_amount: number };
+    revenueReport: { weekly_paid: number; monthly_paid: number; total_billed: number; unpaid_amount: number };
     recentInvoices: RecentInvoice[];
     recentProjects: RecentProject[];
 };
 
-function AdminDashboard({ summary, recentInvoices, recentProjects }: Omit<AdminProps, 'role'>) {
+function AdminDashboard({ summary, revenueReport, recentInvoices, recentProjects }: Omit<AdminProps, 'role'>) {
+    const [revenueReportOpen, setRevenueReportOpen] = useState(false);
     const cards = [
         { label: 'Total clients',       value: summary.clients,                   icon: Users,            href: '/clients' },
         { label: 'Active projects',     value: summary.projects,                  icon: FolderKanban,     href: '/projects' },
@@ -50,7 +54,7 @@ function AdminDashboard({ summary, recentInvoices, recentProjects }: Omit<AdminP
     ];
 
     return (
-        <div className="flex flex-1 flex-col gap-6 bg-slate-50/60 p-4 md:p-6 dark:bg-background">
+        <div className="flex flex-1 flex-col gap-6 bg-background p-4 md:p-6">
 
             {/* Header */}
             <div>
@@ -62,7 +66,7 @@ function AdminDashboard({ summary, recentInvoices, recentProjects }: Omit<AdminP
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 {cards.map(({ label, value, icon: Icon, href }) => {
                     const card = (
-                        <Card className={`h-full ${href ? 'transition-colors hover:bg-muted/40 cursor-pointer' : ''}`}>
+                        <Card className={`h-full ${href || label === 'Paid revenue' ? 'cursor-pointer transition-colors hover:bg-muted/40' : ''}`}>
                             <CardHeader className="flex flex-row items-center justify-between pb-2">
                                 <CardTitle className="text-sm font-medium text-muted-foreground">{label}</CardTitle>
                                 <Icon className="size-4 text-muted-foreground" />
@@ -72,7 +76,17 @@ function AdminDashboard({ summary, recentInvoices, recentProjects }: Omit<AdminP
                             </CardContent>
                         </Card>
                     );
-                    return href ? (
+                    return label === 'Paid revenue' ? (
+                        <button
+                            key={label}
+                            type="button"
+                            onClick={() => setRevenueReportOpen(true)}
+                            className="block w-full rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            aria-label="Open paid revenue report"
+                        >
+                            {card}
+                        </button>
+                    ) : href ? (
                         <Link key={label} href={href} className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                             {card}
                         </Link>
@@ -80,11 +94,36 @@ function AdminDashboard({ summary, recentInvoices, recentProjects }: Omit<AdminP
                 })}
             </div>
 
+            <Dialog open={revenueReportOpen} onOpenChange={setRevenueReportOpen}>
+                <DialogContent className="sm:max-w-lg">
+                    <DialogHeader>
+                        <DialogTitle>Revenue report</DialogTitle>
+                        <DialogDescription>
+                            Weekly and monthly revenue reflect recorded invoice payments by payment date.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                        {[
+                            { label: 'Paid revenue to date', value: summary.paid_amount },
+                            { label: 'Paid this week', value: revenueReport.weekly_paid },
+                            { label: 'Paid this month', value: revenueReport.monthly_paid },
+                            { label: 'Total billed', value: revenueReport.total_billed },
+                            { label: 'Unpaid balance', value: revenueReport.unpaid_amount },
+                        ].map(({ label, value }) => (
+                            <div key={label} className="rounded-lg border p-4">
+                                <p className="text-sm text-muted-foreground">{label}</p>
+                                <p className="mt-1 text-xl font-semibold">{currency.format(value)}</p>
+                            </div>
+                        ))}
+                    </div>
+                </DialogContent>
+            </Dialog>
+
             {/* Workflow banner */}
-            <Card className="overflow-hidden border-cyan-200 bg-gradient-to-r from-white via-cyan-50/70 to-white py-0 dark:border-cyan-900 dark:from-background dark:via-cyan-950/30 dark:to-background">
+            <Card className="overflow-hidden border-border bg-card py-0">
                 <CardContent className="flex flex-col gap-5 p-5 md:flex-row md:items-center md:justify-between">
                     <div className="flex items-start gap-3">
-                        <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-cyan-100 text-cyan-700 dark:bg-cyan-950 dark:text-cyan-300">
+                        <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-secondary/10 text-secondary">
                             <TrendingUp className="size-5" />
                         </div>
                         <div>
@@ -95,10 +134,10 @@ function AdminDashboard({ summary, recentInvoices, recentProjects }: Omit<AdminP
                     <div className="flex flex-wrap items-center gap-2 text-xs font-medium">
                         {['Client', 'Project', 'Milestone', 'Invoice', 'Payment'].map((step, i) => (
                             <div key={step} className="flex items-center gap-2">
-                                <Badge variant="outline" className={i === 4 ? 'border-emerald-300 bg-white text-emerald-700 dark:bg-background' : 'bg-white dark:bg-background'}>
+                                <Badge variant="outline" className="bg-card">
                                     {i + 1}. {step}
                                 </Badge>
-                                {i < 4 && <ArrowRight className="size-4 text-cyan-500" />}
+                                {i < 4 && <ArrowRight className="size-4 text-secondary" />}
                             </div>
                         ))}
                     </div>
@@ -185,7 +224,7 @@ function ClientDashboard({ summary, recentInvoices, recentProjects }: Omit<Clien
     ];
 
     return (
-        <div className="flex flex-1 flex-col gap-6 bg-slate-50/60 p-4 md:p-6 dark:bg-background">
+        <div className="flex flex-1 flex-col gap-6 bg-background p-4 md:p-6">
 
             {/* Header */}
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -223,10 +262,10 @@ function ClientDashboard({ summary, recentInvoices, recentProjects }: Omit<Clien
             </div>
 
             {/* Balance banner */}
-            <Card className={`overflow-hidden py-0 ${fullyPaid ? 'border-emerald-200 bg-gradient-to-r from-white via-emerald-50/60 to-white dark:border-emerald-900 dark:via-emerald-950/20' : 'border-cyan-200 bg-gradient-to-r from-white via-cyan-50/70 to-white dark:border-cyan-900 dark:via-cyan-950/30'}`}>
+            <Card className={`overflow-hidden border-border bg-card py-0 ${fullyPaid ? 'border-primary/40' : ''}`}>
                 <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex items-center gap-3">
-                        <div className={`flex size-10 shrink-0 items-center justify-center rounded-full ${fullyPaid ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' : 'bg-cyan-100 text-cyan-700 dark:bg-cyan-950 dark:text-cyan-300'}`}>
+                        <div className={`flex size-10 shrink-0 items-center justify-center rounded-full ${fullyPaid ? 'bg-primary/10 text-foreground dark:bg-primary/20' : 'bg-secondary/10 text-secondary'}`}>
                             {fullyPaid ? <BadgeCheck className="size-5" /> : <Wallet className="size-5" />}
                         </div>
                         <div>
@@ -242,7 +281,7 @@ function ClientDashboard({ summary, recentInvoices, recentProjects }: Omit<Clien
                     </div>
                     <div className="text-right">
                         <p className="text-xs text-muted-foreground">Balance</p>
-                        <p className={`text-2xl font-bold ${fullyPaid ? 'text-emerald-600 dark:text-emerald-400' : ''}`}>
+                        <p className={`text-2xl font-bold ${fullyPaid ? 'text-secondary dark:text-foreground' : ''}`}>
                             {fullyPaid ? '✓ Fully paid' : currency.format(summary.balance)}
                         </p>
                     </div>

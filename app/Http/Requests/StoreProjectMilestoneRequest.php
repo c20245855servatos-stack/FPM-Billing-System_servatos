@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Support\InputSanitizer;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreProjectMilestoneRequest extends FormRequest
@@ -16,17 +17,11 @@ class StoreProjectMilestoneRequest extends FormRequest
         $patch = [];
 
         if ($this->has('title')) {
-            $patch['title'] = trim(strip_tags((string) $this->title));
-        }
-
-        if ($this->has('project_id')) {
-            $patch['project_id'] = (int) $this->project_id;
+            $patch['title'] = InputSanitizer::text($this->input('title'));
         }
 
         if ($this->has('amount')) {
-            // Normalize decimal separator and remove currency formatting
-            $raw = preg_replace('/[^\d.]/', '', (string) $this->amount);
-            $patch['amount'] = $raw !== '' ? (float) $raw : $this->amount;
+            $patch['amount'] = InputSanitizer::currency($this->input('amount'));
         }
 
         if ($patch) {

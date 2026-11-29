@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Support\InputSanitizer;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreInvoiceRequest extends FormRequest
@@ -15,14 +16,8 @@ class StoreInvoiceRequest extends FormRequest
     {
         $patch = [];
 
-        if ($this->has('milestone_id')) {
-            $patch['milestone_id'] = (int) $this->milestone_id;
-        }
-
         if ($this->has('tax_rate')) {
-            // Accept "7.5" or "0.075"; values > 1 are treated as a percentage and converted
-            $rate = (float) $this->tax_rate;
-            $patch['tax_rate'] = $rate > 1 ? round($rate / 100, 4) : $rate;
+            $patch['tax_rate'] = InputSanitizer::percentage($this->input('tax_rate'));
         }
 
         if ($patch) {

@@ -39,6 +39,14 @@ class Invoice extends Model
 
     public function amountPaid(): float
     {
+        if (array_key_exists('amount_paid_total', $this->attributes)) {
+            return (float) $this->attributes['amount_paid_total'];
+        }
+
+        if ($this->relationLoaded('payments')) {
+            return (float) $this->payments->sum('amount_paid');
+        }
+
         return (float) $this->payments()->sum('amount_paid');
     }
 

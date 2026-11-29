@@ -93,9 +93,9 @@ function formatTwoDecimals(value: string): string {
 
 function StatusBadge({ status }: { status: Proposal['approval_status'] }) {
     const map: Record<string, string> = {
-        pending:   'border-amber-300 bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300',
-        countered: 'border-blue-300 bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300',
-        rejected:  'border-red-300 bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300',
+        pending:   'border-secondary/40 bg-secondary/10 text-secondary dark:bg-secondary/20 dark:text-foreground',
+        countered: 'border-secondary/40 bg-secondary/10 text-secondary dark:bg-secondary/20 dark:text-foreground',
+        rejected:  'border-border bg-muted text-muted-foreground dark:bg-muted dark:text-muted-foreground',
     };
     const labels: Record<string, string> = {
         pending: 'Pending review', countered: 'Negotiating', rejected: 'Rejected',
@@ -263,7 +263,7 @@ function AdminProposalCard({ proposal }: { proposal: Proposal }) {
                         <p className="font-semibold">{proposal.name}</p>
                         <StatusBadge status={proposal.approval_status} />
                         {clientJustCountered && (
-                            <span className="inline-flex items-center rounded-full border border-orange-300 bg-orange-50 px-2 py-0.5 text-xs font-medium text-orange-700">
+                            <span className="inline-flex items-center rounded-full border border-secondary/40 bg-secondary/10 px-2 py-0.5 text-xs font-medium text-secondary dark:bg-secondary/20 dark:text-foreground">
                                 Client countered — your turn
                             </span>
                         )}
@@ -401,7 +401,7 @@ function ClientProposalCard({ proposal }: { proposal: Proposal }) {
                     {latestAdminPrice && (
                         <>
                             <p className="text-xs text-muted-foreground">Admin's offer</p>
-                            <p className="text-xl font-bold text-blue-600 dark:text-blue-400">{currency.format(latestAdminPrice)}</p>
+                            <p className="text-xl font-bold text-secondary">{currency.format(latestAdminPrice)}</p>
                         </>
                     )}
                 </div>
@@ -414,8 +414,8 @@ function ClientProposalCard({ proposal }: { proposal: Proposal }) {
 
             {/* Admin countered — client's turn */}
             {adminHasTheBall && (
-                <div className="mt-4 rounded-lg border border-blue-200 bg-blue-50 p-3 dark:border-blue-800 dark:bg-blue-950">
-                    <p className="text-sm font-medium text-blue-700 dark:text-blue-300">
+                <div className="mt-4 rounded-lg border border-secondary/30 bg-secondary/10 p-3">
+                    <p className="text-sm font-medium text-secondary">
                         Admin offered {currency.format(latestAdminPrice!)}. Agree, counter, or reject.
                     </p>
                     <div className="mt-3 flex flex-wrap gap-2">
@@ -551,7 +551,7 @@ export default function Invoices({
     return (
         <AppLayout breadcrumbs={[{ title: 'Invoices', href: '/invoices' }]}>
             <Head title="Invoices" />
-            <div className="flex flex-1 flex-col gap-6 bg-slate-50/60 p-4 md:p-6 dark:bg-background">
+            <div className="flex flex-1 flex-col gap-6 bg-background p-4 md:p-6">
                 <div>
                     <h1 className="text-2xl font-semibold tracking-tight">Invoices</h1>
                     <p className="mt-1 text-sm text-muted-foreground">
@@ -641,7 +641,7 @@ export default function Invoices({
                             </div>
                         </div>
                         {filters.invoice_id && (
-                            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-800 dark:border-blue-900 dark:bg-blue-950 dark:text-blue-200">
+                            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-secondary/30 bg-secondary/10 px-3 py-2 text-sm text-secondary">
                                 <span>Showing invoice #{filters.invoice_id} linked to its project milestone.</span>
                                 <Button type="button" size="sm" variant="outline" onClick={() => goToInvoices(1, 'all', '', null)}>
                                     Show all invoices
@@ -671,7 +671,7 @@ export default function Invoices({
                                     </div>
                                     <div className="shrink-0 text-right">
                                         <p className="text-xs text-muted-foreground">Balance due</p>
-                                        <p className={`text-xl font-bold ${invoice.balance_due <= 0 ? 'text-emerald-700 dark:text-emerald-400' : ''}`}>
+                                        <p className={`text-xl font-bold ${invoice.balance_due <= 0 ? 'text-secondary dark:text-foreground' : ''}`}>
                                             {currency.format(invoice.balance_due)}
                                         </p>
                                     </div>
@@ -694,7 +694,7 @@ export default function Invoices({
                                     <div className="space-y-1.5 text-sm">
                                         <div className="flex justify-between text-muted-foreground">
                                             <span>Amount paid</span>
-                                            <span className="text-emerald-700 dark:text-emerald-400">{currency.format(invoice.amount_paid)}</span>
+                                            <span className="text-secondary dark:text-foreground">{currency.format(invoice.amount_paid)}</span>
                                         </div>
                                         <div className="flex justify-between border-t pt-2 font-bold">
                                             <span>Remaining balance</span>

@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Support\InputSanitizer;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreInvoicePaymentRequest extends FormRequest
@@ -22,17 +23,17 @@ class StoreInvoicePaymentRequest extends FormRequest
         $patch = [];
 
         if ($this->has('amount_paid')) {
-            // Strip currency symbols and thousands separators before validation
-            $raw = preg_replace('/[^\d.]/', '', (string) $this->amount_paid);
-            $patch['amount_paid'] = $raw !== '' ? (float) $raw : $this->amount_paid;
+            $patch['amount_paid'] = InputSanitizer::currency($this->input('amount_paid'));
         }
 
         if ($this->has('method')) {
-            $patch['method'] = strtolower(trim((string) $this->method));
+            $method = $this->input('method');
+            $patch['method'] = is_string($method) ? strtolower(trim(strip_tags($method))) : $method;
         }
 
         if ($this->has('paid_at')) {
-            $patch['paid_at'] = trim((string) $this->paid_at);
+            $paidAt = $this->input('paid_at');
+            $patch['paid_at'] = is_string($paidAt) ? trim($paidAt) : $paidAt;
         }
 
         if ($patch) {

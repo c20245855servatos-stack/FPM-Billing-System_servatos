@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Support\InputSanitizer;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -17,11 +18,11 @@ class UpdateClientRequest extends FormRequest
         $patch = [];
 
         if ($this->has('company_name')) {
-            $patch['company_name'] = trim(strip_tags((string) $this->company_name));
+            $patch['company_name'] = InputSanitizer::text($this->input('company_name'));
         }
 
         if ($this->has('email')) {
-            $patch['email'] = strtolower(trim(strip_tags((string) $this->email)));
+            $patch['email'] = InputSanitizer::email($this->input('email'));
         }
 
         if ($patch) {

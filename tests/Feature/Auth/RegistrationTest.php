@@ -56,4 +56,19 @@ class RegistrationTest extends TestCase
             'email' => 'test@example.com',
         ]);
     }
+
+    public function test_registration_rejects_a_non_string_company_name()
+    {
+        $this->post('/register', [
+            'name' => 'Test User',
+            'company_name' => ['Unexpected'],
+            'email' => 'array-company@example.com',
+            'password' => 'password',
+            'password_confirmation' => 'password',
+        ])
+            ->assertSessionHasErrors('company_name');
+
+        $this->assertDatabaseMissing('users', ['email' => 'array-company@example.com']);
+        $this->assertDatabaseMissing('clients', ['email' => 'array-company@example.com']);
+    }
 }
