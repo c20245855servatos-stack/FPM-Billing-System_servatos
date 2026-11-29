@@ -14,7 +14,7 @@ class PasswordUpdateTest extends TestCase
     public function test_password_can_be_updated()
     {
         $user = User::factory()->create();
-
+//.
         $response = $this
             ->actingAs($user)
             ->from('/settings/password')
