@@ -15,9 +15,11 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware) {
-        // Added by EnvKit so shared (public) URLs keep the https scheme and
-        // public host. Trusts loopback only (the tunnel/Octane proxy); remove to opt out.
-        $middleware->trustProxies(at: ['127.0.0.1', '::1', '::ffff:127.0.0.1']);
+        // Railway terminates TLS at its edge proxy and forwards the original scheme.
+        $trustedProxies = env('APP_ENV', 'local') === 'production'
+            ? '*'
+            : ['127.0.0.1', '::1', '::ffff:127.0.0.1'];
+        $middleware->trustProxies(at: $trustedProxies);
         $middleware->web(append: [
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,
