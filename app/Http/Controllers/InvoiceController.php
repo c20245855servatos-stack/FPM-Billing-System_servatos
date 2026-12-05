@@ -133,6 +133,7 @@ class InvoiceController extends Controller
             'client_counter_price' => $p->client_counter_price ? (float) $p->client_counter_price : null,
             'last_counter_by'      => $p->last_counter_by,
             'client'               => $p->client?->company_name,
+            'deadline'             => $p->deadline?->toDateString(),
             'approval_status'      => $p->approval_status,
         ]);
 

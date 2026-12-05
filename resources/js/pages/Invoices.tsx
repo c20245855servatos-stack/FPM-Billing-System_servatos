@@ -23,7 +23,14 @@ type Invoice = {
     tax_amount: string;
     amount_paid: number;
     balance_due: number;
-    milestone: { title: string; amount: number; project: { name: string; client: { company_name: string } } };
+    milestone: {
+        title: string;
+        amount: number;
+        project: {
+            name: string;
+            client: { company_name: string };
+        };
+    };
     payments: Payment[];
 };
 
@@ -57,6 +64,7 @@ type Proposal = {
     client_counter_price: number | null;
     last_counter_by: 'admin' | 'client' | null;
     client?: string;
+    deadline: string | null;
     approval_status: 'pending' | 'countered' | 'rejected';
 };
 
@@ -87,6 +95,15 @@ function formatTwoDecimals(value: string): string {
     if (!value) return '';
     const number = Number(value);
     return Number.isFinite(number) ? number.toFixed(2) : '';
+}
+
+function formatDeadline(deadline: string | null): string {
+    if (!deadline) return 'No deadline';
+    const date = new Date(`${deadline}T00:00:00`);
+
+    return Number.isNaN(date.getTime())
+        ? deadline
+        : new Intl.DateTimeFormat('en-US', { year: 'numeric', month: 'short', day: 'numeric' }).format(date);
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -269,6 +286,9 @@ function AdminProposalCard({ proposal }: { proposal: Proposal }) {
                         )}
                     </div>
                     <p className="mt-0.5 text-sm text-muted-foreground">{proposal.client}</p>
+                    <p className="mt-0.5 text-sm text-muted-foreground">
+                        Project deadline: {formatDeadline(proposal.deadline)}
+                    </p>
                     {proposal.description && <p className="mt-2 text-sm text-muted-foreground leading-relaxed">{proposal.description}</p>}
                 </div>
                 <div className="shrink-0 text-right space-y-1">
