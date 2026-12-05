@@ -71,25 +71,29 @@ export default function Welcome() {
                         </div>
                     </section>
 
-                    <Card className="relative border-border shadow-xl shadow-[#1C2541]/5">
+                    <Card className="relative overflow-hidden border-[#3A506B] bg-[#1C2541] text-[#F5F5F0] shadow-xl shadow-[#1C2541]/15">
                         <CardContent className="p-5 sm:p-7">
+                            <div className="mb-5">
+                                <p className="text-sm font-medium text-[#5BC0BE]">One connected workflow</p>
+                                <h2 className="mt-1 text-xl font-semibold tracking-tight sm:text-2xl">From first client to final payment</h2>
+                            </div>
                             <div className="grid gap-3">
                                 {steps.map(({ label, description, icon: Icon }, index) => (
                                     <div key={label}>
-                                        <div className="flex items-center gap-4 rounded-xl border bg-card p-4 shadow-sm">
-                                            <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-secondary/10 text-secondary">
+                                        <div className="flex items-center gap-4 rounded-xl border border-[#3A506B] bg-[#263451] p-4 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-[#5BC0BE]/60 hover:shadow-lg">
+                                            <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#5BC0BE]/15 text-[#5BC0BE]">
                                                 <Icon className="size-5" />
                                             </span>
                                             <div className="min-w-0 flex-1">
-                                                <p className="font-semibold">{label}</p>
-                                                <p className="mt-1 text-sm text-muted-foreground">{description}</p>
+                                                <p className="font-semibold text-[#F5F5F0]">{label}</p>
+                                                <p className="mt-1 text-sm text-[#F5F5F0]/70">{description}</p>
                                             </div>
-                                            <Badge variant="outline" className="rounded-full border-secondary/30 px-2.5 text-secondary">
+                                            <Badge className="rounded-full border-0 bg-[#5BC0BE] px-2.5 text-[#1C2541]">
                                                 {index + 1}
                                             </Badge>
                                         </div>
                                         {index < steps.length - 1 && (
-                                            <div className="mx-auto h-3 w-px bg-secondary/30" />
+                                            <div className="mx-auto h-3 w-px bg-[#5BC0BE]/50" />
                                         )}
                                     </div>
                                 ))}
