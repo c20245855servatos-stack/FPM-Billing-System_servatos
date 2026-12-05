@@ -6,6 +6,7 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
+use Illuminate\Support\Facades\URL;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -18,6 +19,9 @@ return Application::configure(basePath: dirname(__DIR__))
         // Railway terminates TLS in front of the application, so trust the
         // forwarded X-Forwarded-* headers for correct HTTPS URL generation.
         $middleware->trustProxies(at: '*');
+        if (env('APP_ENV') === 'production') {
+            URL::forceScheme('https');
+        }
         $middleware->alias([
             'role' => EnsureRole::class,
         ]);
