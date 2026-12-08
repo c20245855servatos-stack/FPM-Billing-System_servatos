@@ -17,7 +17,7 @@ class UpdateClientProjectRequest extends FormRequest
 
         return $user?->isUser()
             && $project instanceof Project
-            && $project->approval_status === 'accepted'
+            && $project->approval_status === 'pending'
             && Client::where('email', $user->email)
                 ->whereKey($project->client_id)
                 ->exists();
@@ -77,7 +77,7 @@ class UpdateClientProjectRequest extends FormRequest
                 'after_or_equal:today',
                 'before_or_equal:'.now()->addYears(2)->toDateString(),
             ],
-            'milestones_count' => ['required', 'integer', 'min:0', 'max:100'],
+            'milestones_count' => ['required', 'integer', 'min:0', 'max:1000'],
             'milestone_titles' => ['present', 'array', 'size:'.$this->input('milestones_count')],
             'milestone_titles.*' => ['required', 'string', 'min:2', 'max:150', 'regex:/\pL/u'],
         ];
@@ -88,7 +88,7 @@ class UpdateClientProjectRequest extends FormRequest
         return [
             'name.regex' => 'The project name must contain at least one letter.',
             'name.unique' => 'This client already has a project with that name.',
-            'milestones_count.max' => 'A project cannot have more than 100 milestones.',
+            'milestones_count.max' => 'A project cannot have more than 1,000 milestones.',
             'milestone_titles.*.required' => 'Every milestone must have a name.',
             'milestone_titles.*.regex' => 'Every milestone name must contain at least one letter.',
         ];

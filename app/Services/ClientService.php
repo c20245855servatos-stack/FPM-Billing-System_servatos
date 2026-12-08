@@ -37,7 +37,7 @@ class ClientService
             'email' => ['required', 'string'],
         ])->validate();
         if (! is_string($email)) {
-            throw ValidationException::withMessages(['email' => ['The email must be a string.']]);
+            throw ValidationException::withMessages(['email' => ['The email address must be provided as text.']]);
         }
 
         $email = Str::lower(trim(strip_tags($email)));

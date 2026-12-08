@@ -11,7 +11,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ArrowRight, Check, ChevronDown, ChevronLeft, ChevronRight, FolderKanban, FolderX, Pencil, RotateCcw, X } from 'lucide-react';
 
-type ApprovalStatus = 'pending' | 'accepted' | 'rejected';
+type ApprovalStatus = 'pending' | 'countered' | 'accepted' | 'rejected' | 'cancelled';
 
 type Milestone = {
     id: number;
@@ -36,6 +36,9 @@ type Project = {
     milestones: Milestone[];
     client?: string;
     approval_status: ApprovalStatus;
+    approved_at: string | null;
+    cancel_until: string | null;
+    can_cancel: boolean;
     is_archived: boolean;
 };
 
@@ -59,7 +62,7 @@ type Props = {
 function splitMilestoneAmount(total: string, count: string): number[] {
     const milestoneCount = Number(count);
     const totalAmount = Number(total);
-    if (!Number.isInteger(milestoneCount) || milestoneCount < 1 || milestoneCount > 100 || !Number.isFinite(totalAmount)) return [];
+    if (!Number.isInteger(milestoneCount) || milestoneCount < 1 || milestoneCount > 1000 || !Number.isFinite(totalAmount)) return [];
     const totalCents = Math.round(totalAmount * 100);
     if (totalCents < milestoneCount) return [];
     const baseCents = Math.floor(totalCents / milestoneCount);
@@ -101,8 +104,10 @@ function paidAmountForMilestone(milestone: Milestone, taxRate: number): number {
 
 const approvalColor: Record<ApprovalStatus, string> = {
     pending:  'border-secondary/40 bg-secondary/10 text-secondary dark:bg-secondary/20 dark:text-foreground',
+    countered:'border-secondary/40 bg-secondary/10 text-secondary dark:bg-secondary/20 dark:text-foreground',
     accepted: 'border-primary/40 bg-primary/10 text-foreground dark:bg-primary/20',
     rejected: 'border-border bg-muted text-muted-foreground dark:bg-muted dark:text-muted-foreground',
+    cancelled:'border-destructive/40 bg-destructive/10 text-destructive',
 };
 
 const milestoneColor: Record<Milestone['status'], string> = {
@@ -187,7 +192,7 @@ function EditProjectDialog({ project, endpoint }: { project: Project; endpoint: 
     const changeMilestoneCount = (value: string) => {
         setData('milestones_count', value);
         const count = Number(value);
-        if (!Number.isInteger(count) || count < 0 || count > 100) return;
+        if (!Number.isInteger(count) || count < 0 || count > 1000) return;
         const titles = data.milestone_titles.slice(0, count);
         while (titles.length < count) titles.push(`Milestone ${titles.length + 1}`);
         setData('milestone_titles', titles);
@@ -250,7 +255,7 @@ function EditProjectDialog({ project, endpoint }: { project: Project; endpoint: 
                         </div>
                         <div className="space-y-2">
                             <Label htmlFor={`pmcount-${project.id}`}>Number of milestones</Label>
-                            <Input id={`pmcount-${project.id}`} type="number" min="0" max="100" step="1" value={data.milestones_count} onChange={e => changeMilestoneCount(e.target.value)} aria-invalid={Boolean(errors.milestones_count)} />
+                            <Input id={`pmcount-${project.id}`} type="number" min="0" max="1000" step="1" value={data.milestones_count} onChange={e => changeMilestoneCount(e.target.value)} aria-invalid={Boolean(errors.milestones_count)} />
                             {errors.milestones_count && <p className="text-sm text-destructive">{errors.milestones_count}</p>}
                         </div>
                         {data.milestone_titles.map((title, index) => (
@@ -294,6 +299,47 @@ function EditProjectDialog({ project, endpoint }: { project: Project; endpoint: 
                         </Button>
                     </div>
                 </form>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+function CancelProjectAction({ project }: { project: Project }) {
+    const [open, setOpen] = React.useState(false);
+    const [busy, setBusy] = React.useState(false);
+    const cancel = () => {
+        setBusy(true);
+        router.patch(`/my-projects/${project.id}/cancel`, {}, {
+            preserveScroll: true,
+            onSuccess: () => setOpen(false),
+            onFinish: () => setBusy(false),
+        });
+    };
+    const cancelUntil = project.cancel_until
+        ? new Date(project.cancel_until).toLocaleString()
+        : null;
+
+    return (
+        <Dialog open={open} onOpenChange={setOpen}>
+            <Button size="sm" variant="destructive" onClick={() => setOpen(true)} className="h-7 px-2 text-xs">
+                <FolderX className="size-3" /> Cancel project
+            </Button>
+            <DialogContent className="sm:max-w-md">
+                <DialogHeader>
+                    <DialogTitle>Cancel this project?</DialogTitle>
+                    <DialogDescription>
+                        Cancellation is available for 7 days after approval. Existing invoices and payment history will be kept.
+                    </DialogDescription>
+                </DialogHeader>
+                {cancelUntil && <p className="text-sm text-muted-foreground">Cancel by {cancelUntil}.</p>}
+                <div className="flex justify-end gap-2">
+                    <Button type="button" variant="outline" disabled={busy} onClick={() => setOpen(false)}>
+                        Keep project
+                    </Button>
+                    <Button type="button" variant="destructive" disabled={busy} onClick={cancel}>
+                        {busy ? 'Cancelling…' : 'Confirm cancellation'}
+                    </Button>
+                </div>
             </DialogContent>
         </Dialog>
     );
@@ -603,7 +649,7 @@ export default function Projects({ projects, pagination, show_archived = false }
                             const totalPaid = project.milestones.reduce((sum, milestone) => sum + paidAmountForMilestone(milestone, taxRate), 0);
                             const balance   = totalDue - totalPaid;
                             const fullyPaid = totalDue > 0 && balance <= 0;
-                            const canArchive = !project.is_archived && (project.approval_status === 'rejected' || fullyPaid);
+                            const canArchive = !project.is_archived && (project.approval_status === 'rejected' || project.approval_status === 'cancelled' || fullyPaid);
 
                             return <AdminCard
                                 key={project.id}
@@ -742,14 +788,30 @@ export default function Projects({ projects, pagination, show_archived = false }
                                     )}
 
                                     {/* ── Footer actions ── */}
-                                    {project.approval_status === 'accepted' && (
-                                        <div className="px-6 pb-5">
+                                    {project.approval_status === 'pending' && (
+                                        <div className="flex items-center justify-between gap-3 px-6 pb-5">
+                                            <p className="text-sm text-muted-foreground">Your proposal is waiting for admin review.</p>
                                             <EditProjectDialog project={project} endpoint={`/my-projects/${project.id}`} />
                                         </div>
                                     )}
-                                    {project.approval_status === 'pending' && (
+                                    {project.approval_status === 'accepted' && (
+                                        <div className="flex flex-wrap items-center justify-between gap-3 px-6 pb-5">
+                                            <p className="text-sm text-muted-foreground">
+                                                Editing is locked after approval.
+                                                {project.can_cancel
+                                                    ? ' You can cancel within 7 days of approval.'
+                                                    : project.approved_at
+                                                        ? ' The 7-day cancellation window has ended.'
+                                                        : ' The approval date is unavailable; contact the admin to request cancellation.'}
+                                            </p>
+                                            {project.can_cancel && <CancelProjectAction project={project} />}
+                                        </div>
+                                    )}
+                                    {project.approval_status === 'cancelled' && (
                                         <div className="px-6 pb-5">
-                                            <p className="text-sm text-muted-foreground">Your proposal is waiting for admin review.</p>
+                                            <p className="text-sm text-muted-foreground">
+                                                This project was cancelled. Existing invoices and payment history remain available.
+                                            </p>
                                         </div>
                                     )}
                                     {project.approval_status === 'rejected' && (

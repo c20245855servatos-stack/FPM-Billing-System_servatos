@@ -79,7 +79,7 @@ class UpdateProjectRequest extends FormRequest
                 'after_or_equal:today',
                 'before_or_equal:'.now()->addYears(2)->toDateString(),
             ],
-            'milestones_count' => ['sometimes', 'integer', 'min:0', 'max:100'],
+            'milestones_count' => ['sometimes', 'integer', 'min:0', 'max:1000'],
             'milestone_titles' => [
                 $this->has('milestones_count') ? 'present' : 'sometimes',
                 'array',

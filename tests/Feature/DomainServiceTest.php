@@ -122,6 +122,25 @@ class DomainServiceTest extends TestCase
         ]);
     }
 
+    public function test_project_service_rejects_more_than_one_thousand_milestones(): void
+    {
+        $client = Client::create([
+            'company_name' => 'Milestone Limit Client',
+            'email' => 'milestone-limit@example.com',
+        ]);
+        $project = Project::create([
+            'client_id' => $client->id,
+            'name' => 'Milestone Limit Project',
+        ]);
+
+        $this->expectException(ValidationException::class);
+
+        app(DomainService::class)->updateProject($project, [
+            'milestones_count' => 1001,
+            'milestone_titles' => array_fill(0, 1001, 'Milestone'),
+        ]);
+    }
+
     public function test_service_layer_rejects_invalid_client_project_and_milestone_input(): void
     {
         $service = app(DomainService::class);

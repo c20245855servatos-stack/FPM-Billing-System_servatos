@@ -215,6 +215,7 @@ Route::middleware(['auth', 'role:user'])->group(function () {
     Route::patch('/my-projects/{project}', [ProjectController::class, 'updateClient'])->name('projects.mine.update');
     Route::patch('/my-projects/{project}/agree-counter', [ProjectController::class, 'agreeCounter'])->name('projects.agree.counter');
     Route::patch('/my-projects/{project}/client-counter', [ProjectController::class, 'clientCounter'])->name('projects.client.counter');
+    Route::patch('/my-projects/{project}/cancel', [ProjectController::class, 'cancelByClient'])->name('projects.client.cancel');
     Route::patch('/my-projects/{project}/reject', [ProjectController::class, 'rejectByClient'])->name('projects.client.reject');
 });
 

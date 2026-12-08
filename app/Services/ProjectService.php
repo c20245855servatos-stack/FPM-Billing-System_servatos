@@ -178,7 +178,7 @@ class ProjectService
         ];
 
         if (! $creating) {
-            $rules['milestones_count'] = ['sometimes', 'integer', 'min:0', 'max:100'];
+            $rules['milestones_count'] = ['sometimes', 'integer', 'min:0', 'max:1000'];
             $rules['milestone_titles'] = [
                 array_key_exists('milestones_count', $data) ? 'present' : 'sometimes',
                 'array',

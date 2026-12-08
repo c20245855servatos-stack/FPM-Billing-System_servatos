@@ -3,10 +3,12 @@
 namespace Tests\Feature;
 
 use App\Models\Client;
+use App\Models\InvoicePayment;
 use App\Models\Project;
 use App\Models\ProjectMilestone;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use App\Services\InvoiceService;
 use Tests\TestCase;
 
 class ResourceRouteTest extends TestCase
@@ -106,7 +108,7 @@ class ResourceRouteTest extends TestCase
             ->assertDontSee('Other client project');
     }
 
-    public function test_only_accepted_projects_can_be_edited_by_admin_or_owner(): void
+    public function test_clients_can_edit_pending_projects_but_not_approved_or_rejected_projects(): void
     {
         $client = Client::create([
             'company_name' => 'Approval Client',
@@ -130,10 +132,12 @@ class ResourceRouteTest extends TestCase
 
         $this->actingAs($user)
             ->patch(route('projects.mine.update', $acceptedProject), [
-                'name' => 'Changed before approval',
-                'price' => '110.00',
+                'name' => 'Accepted project edited',
+                'price' => '125.00',
+                'milestones_count' => '3',
+                'milestone_titles' => ['Design', 'Build', 'Launch'],
             ])
-            ->assertForbidden();
+            ->assertRedirect(route('projects.mine'));
 
         $this->actingAs($admin)
             ->patch(route('projects.update', $acceptedProject), [
@@ -146,10 +150,12 @@ class ResourceRouteTest extends TestCase
             ->patch(route('projects.approval.update', $acceptedProject), ['status' => 'accepted'])
             ->assertRedirect(route('projects.index'));
 
+        $this->assertNotNull($acceptedProject->fresh()->approved_at);
+
         $this->actingAs($admin)
             ->patch(route('projects.update', $acceptedProject), [
-                'name' => 'Accepted project edited by admin',
-                'price' => '115.00',
+                'name' => 'Approved project edited by admin',
+                'price' => '130.00',
             ])
             ->assertRedirect(route('projects.index'));
 
@@ -157,27 +163,13 @@ class ResourceRouteTest extends TestCase
             ->patch(route('projects.approval.update', $rejectedProject), ['status' => 'rejected'])
             ->assertRedirect(route('projects.index'));
 
-        $this->actingAs($user)
-            ->patch(route('projects.mine.update', $acceptedProject), [
-                'name' => 'Accepted project edited',
-                'price' => '125.00',
-                'milestones_count' => '3',
-                'milestone_titles' => ['Design', 'Build', 'Launch'],
-            ])
-            ->assertRedirect(route('projects.mine'));
-
-        $this->actingAs($user)
-            ->get(route('projects.mine'))
-            ->assertOk()
-            ->assertSee('Design');
-
         $milestones = ProjectMilestone::where('project_id', $acceptedProject->id)->orderBy('id')->get();
         $this->assertSame(
             ['Design', 'Build', 'Launch'],
             $milestones->pluck('title')->all(),
         );
         $this->assertSame(
-            ['41.67', '41.67', '41.66'],
+            ['43.34', '43.33', '43.33'],
             $milestones->map(fn (ProjectMilestone $milestone) => $milestone->amount)->all(),
         );
 
@@ -188,10 +180,10 @@ class ResourceRouteTest extends TestCase
                 'milestones_count' => '2',
                 'milestone_titles' => ['Design', 'Build'],
             ])
-            ->assertRedirect(route('projects.mine'));
+            ->assertForbidden();
 
         $this->assertSame(
-            ['Design', 'Build'],
+            ['Design', 'Build', 'Launch'],
             ProjectMilestone::where('project_id', $acceptedProject->id)
                 ->orderBy('id')
                 ->get()
@@ -199,7 +191,7 @@ class ResourceRouteTest extends TestCase
                 ->all(),
         );
         $this->assertSame(
-            ['62.50', '62.50'],
+            ['43.34', '43.33', '43.33'],
             ProjectMilestone::where('project_id', $acceptedProject->id)
                 ->orderBy('id')
                 ->get()
@@ -223,14 +215,86 @@ class ResourceRouteTest extends TestCase
 
         $this->assertDatabaseHas('projects', [
             'id' => $acceptedProject->id,
-            'name' => 'Accepted project edited',
-            'price' => '125.00',
+            'name' => 'Approved project edited by admin',
+            'price' => '130.00',
             'approval_status' => 'accepted',
         ]);
         $this->assertDatabaseHas('projects', [
             'id' => $rejectedProject->id,
             'name' => 'Rejected project',
             'approval_status' => 'rejected',
+        ]);
+    }
+
+    public function test_client_can_cancel_an_approved_project_within_seven_days_and_billing_is_preserved(): void
+    {
+        $client = Client::create([
+            'company_name' => 'Cancellation Client',
+            'email' => 'cancellation@example.com',
+        ]);
+        $user = User::factory()->create(['role' => 'user', 'email' => $client->email]);
+        $admin = User::factory()->create(['role' => 'admin']);
+        $project = Project::create([
+            'client_id' => $client->id,
+            'name' => 'Cancellation Project',
+            'price' => 100,
+        ]);
+        $milestone = ProjectMilestone::create([
+            'project_id' => $project->id,
+            'title' => 'Completed work',
+            'amount' => 100,
+            'due_date' => today()->addMonth()->toDateString(),
+        ]);
+
+        $this->actingAs($admin)
+            ->patch(route('projects.approval.update', $project), ['status' => 'accepted'])
+            ->assertRedirect(route('projects.index'));
+
+        $invoice = app(InvoiceService::class)->createInvoice(['milestone_id' => $milestone->id]);
+        $payment = app(InvoiceService::class)->recordPayment($invoice, ['amount_paid' => 112]);
+
+        $this->actingAs($user)
+            ->patch(route('projects.client.cancel', $project))
+            ->assertRedirect(route('projects.mine'));
+
+        $this->assertDatabaseHas('projects', [
+            'id' => $project->id,
+            'approval_status' => 'cancelled',
+        ]);
+        $this->assertNotNull($project->fresh()->cancelled_at);
+        $this->assertDatabaseHas('invoices', [
+            'id' => $invoice->id,
+            'status' => 'paid',
+        ]);
+        $this->assertDatabaseHas('invoice_payments', [
+            'id' => $payment->id,
+            'invoice_id' => $invoice->id,
+            'amount_paid' => '112.00',
+        ]);
+    }
+
+    public function test_client_cannot_cancel_an_approved_project_after_seven_days(): void
+    {
+        $client = Client::create([
+            'company_name' => 'Expired Cancellation Client',
+            'email' => 'expired-cancellation@example.com',
+        ]);
+        $user = User::factory()->create(['role' => 'user', 'email' => $client->email]);
+        $project = Project::create([
+            'client_id' => $client->id,
+            'name' => 'Expired Cancellation Project',
+            'approval_status' => 'accepted',
+            'approved_at' => now()->subDays(8),
+        ]);
+
+        $this->actingAs($user)
+            ->patch(route('projects.client.cancel', $project))
+            ->assertForbidden();
+
+        $this->assertDatabaseHas('projects', [
+            'id' => $project->id,
+            'approval_status' => 'accepted',
+            'cancelled_at' => null,
         ]);
     }
 
@@ -475,5 +539,65 @@ class ResourceRouteTest extends TestCase
                 'name' => 'Updated Project Name',
             ])
             ->assertSessionHasErrors('client_id');
+    }
+
+    public function test_projects_allow_up_to_one_thousand_milestones(): void
+    {
+        $client = Client::create([
+            'company_name' => 'Milestone Limit Client',
+            'email' => 'milestone-limit@example.com',
+        ]);
+        $user = User::factory()->create([
+            'role' => 'user',
+            'email' => $client->email,
+        ]);
+        $admin = User::factory()->create(['role' => 'admin']);
+        $project = Project::create([
+            'client_id' => $client->id,
+            'name' => 'Milestone Limit Project',
+            'price' => 1000,
+        ]);
+        $titles = array_map(
+            fn (int $number) => 'Milestone '.$number,
+            range(1, 1000),
+        );
+
+        $this->actingAs($user)
+            ->patch(route('projects.mine.update', $project), [
+                'name' => $project->name,
+                'price' => '1000.00',
+                'milestones_count' => '1000',
+                'milestone_titles' => $titles,
+            ])
+            ->assertRedirect(route('projects.mine'));
+
+        $this->assertSame(1000, ProjectMilestone::where('project_id', $project->id)->count());
+
+        $titles[] = 'Milestone 1001';
+        $this->actingAs($user)
+            ->patch(route('projects.mine.update', $project), [
+                'name' => $project->name,
+                'price' => '1001.00',
+                'milestones_count' => '1001',
+                'milestone_titles' => $titles,
+            ])
+            ->assertSessionHasErrors('milestones_count');
+
+        $project->update(['approval_status' => 'accepted']);
+        $titles = array_slice($titles, 0, 1000);
+        $this->actingAs($admin)
+            ->patch(route('projects.update', $project), [
+                'milestones_count' => '1000',
+                'milestone_titles' => $titles,
+            ])
+            ->assertRedirect(route('projects.index'));
+
+        $titles[] = 'Milestone 1001';
+        $this->actingAs($admin)
+            ->patch(route('projects.update', $project), [
+                'milestones_count' => '1001',
+                'milestone_titles' => $titles,
+            ])
+            ->assertSessionHasErrors('milestones_count');
     }
 }

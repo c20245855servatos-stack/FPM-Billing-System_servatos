@@ -28,6 +28,9 @@ class ProjectController extends Controller
             'deadline'             => $project->deadline?->toDateString(),
             'price'                => (float) $project->price,
             'default_tax_rate'     => 0.12,
+            'approved_at'          => $project->approved_at?->toIso8601String(),
+            'cancel_until'         => $project->approved_at?->copy()->addDays(7)->toIso8601String(),
+            'can_cancel'           => $this->canClientCancel($project),
             'admin_counter_price'  => $project->admin_counter_price  ? (float) $project->admin_counter_price  : null,
             'client_counter_price' => $project->client_counter_price ? (float) $project->client_counter_price : null,
             'last_counter_by'      => $project->last_counter_by,
@@ -150,6 +153,9 @@ class ProjectController extends Controller
                     'deadline'             => $p->deadline?->toDateString(),
                     'price'                => (float) $p->price,
                     'default_tax_rate'     => 0.12,
+                    'approved_at'          => $p->approved_at?->toIso8601String(),
+                    'cancel_until'         => $p->approved_at?->copy()->addDays(7)->toIso8601String(),
+                    'can_cancel'           => $this->canClientCancel($p),
                     'admin_counter_price'  => $p->admin_counter_price  ? (float) $p->admin_counter_price  : null,
                     'client_counter_price' => $p->client_counter_price ? (float) $p->client_counter_price : null,
                     'last_counter_by'      => $p->last_counter_by,
@@ -210,7 +216,11 @@ class ProjectController extends Controller
                 abort(403, 'It is not the admin turn to reject this proposal.');
             }
 
-            $lockedProject->update(['approval_status' => $status]);
+            $updates = ['approval_status' => $status];
+            if ($status === 'accepted') {
+                $updates['approved_at'] = now();
+            }
+            $lockedProject->update($updates);
         });
 
         return redirect()->route('projects.index');
@@ -285,11 +295,13 @@ class ProjectController extends Controller
             }
 
             $agreedPrice = $lockedProject->admin_counter_price ?? $lockedProject->price;
+            $approvedAt = now();
 
             $lockedProject->update([
                 'price'            => $agreedPrice,
                 'approval_status'  => 'accepted',
-                'client_agreed_at' => now(),
+                'client_agreed_at' => $approvedAt,
+                'approved_at'      => $approvedAt,
             ]);
         });
 
@@ -309,10 +321,13 @@ class ProjectController extends Controller
                 abort(403, 'No client counter to accept.');
             }
 
+            $approvedAt = now();
+
             $lockedProject->update([
                 'price'            => $lockedProject->client_counter_price,
                 'approval_status'  => 'accepted',
-                'client_agreed_at' => now(),
+                'client_agreed_at' => $approvedAt,
+                'approved_at'      => $approvedAt,
             ]);
         });
 
@@ -336,6 +351,29 @@ class ProjectController extends Controller
         return redirect()->route('invoices.index')->with('success', 'Proposal rejected.');
     }
 
+    public function cancelByClient(Project $project)
+    {
+        DB::transaction(function () use ($project): void {
+            $lockedProject = Project::query()->lockForUpdate()->findOrFail($project->id);
+            $this->assertClientOwnsProject($lockedProject);
+
+            if (
+                $lockedProject->approval_status !== 'accepted'
+                || ! $lockedProject->approved_at
+                || now()->greaterThan($lockedProject->approved_at->copy()->addDays(7))
+            ) {
+                abort(403, 'Projects can only be cancelled within 7 days after approval.');
+            }
+
+            $lockedProject->update([
+                'approval_status' => 'cancelled',
+                'cancelled_at' => now(),
+            ]);
+        });
+
+        return redirect()->route('projects.mine')->with('success', 'Project cancelled. Existing invoices and payment history were kept.');
+    }
+
     private function assertClientOwnsProject(Project $project): void
     {
         $user = request()->user();
@@ -343,6 +381,13 @@ class ProjectController extends Controller
         if (! $user?->isUser() || ! Client::where('email', $user->email)->whereKey($project->client_id)->exists()) {
             abort(403);
         }
+    }
+
+    private function canClientCancel(Project $project): bool
+    {
+        return $project->approval_status === 'accepted'
+            && $project->approved_at !== null
+            && now()->lessThanOrEqualTo($project->approved_at->copy()->addDays(7));
     }
 
     public function archive(Project $project)
