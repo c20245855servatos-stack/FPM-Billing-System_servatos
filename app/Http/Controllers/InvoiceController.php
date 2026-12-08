@@ -34,9 +34,14 @@ class InvoiceController extends Controller
             ? \App\Models\Client::where('email', $user->email)->first()
             : null;
 
-        $invoiceQuery = Invoice::with(['milestone.project.client', 'payments'])->latest();// SALA  - NEED FURTHER OPTIMIZATION
+        $invoiceQuery = Invoice::with([
+            'milestone:id,project_id,title,amount',
+            'milestone.project:id,client_id,name',
+            'milestone.project.client:id,company_name',
+            'payments:id,invoice_id,amount_paid,paid_at,method',
+        ])->latest();
         if (! $isAdmin && $clientRecord) {
-            $invoiceQuery->whereHas('milestone.project', fn ($q) => $q->where('client_id', $clientRecord->id));// SALA  - NEED FURTHER OPTIMIZATION
+            $invoiceQuery->whereHas('milestone.project', fn ($q) => $q->where('client_id', $clientRecord->id));
         } elseif (! $isAdmin) {
             $invoiceQuery->whereRaw('1 = 0'); // no client record — show nothing
         }
@@ -78,7 +83,9 @@ class InvoiceController extends Controller
             $invoiceQuery->whereKey((int) $invoiceId);
         }
 
-        $invoices = $invoiceQuery->paginate(15);
+        $invoices = $invoiceQuery
+            ->select(['id', 'milestone_id', 'tax_rate', 'tax_amount', 'total_amount_due', 'status', 'created_at', 'updated_at'])
+            ->paginate(15);
 
         $invoiceRows = $invoices->getCollection()->map(function (Invoice $invoice) {
             $row = $invoice->toArray();
@@ -92,7 +99,7 @@ class InvoiceController extends Controller
 
         $availableMilestones = $isAdmin
             ? ProjectMilestone::whereDoesntHave('invoice')
-                ->with(['project:id,name,default_tax_rate', 'project.client:id,company_name']) // CORRECT
+                ->with(['project:id,name', 'project.client:id,company_name'])
                 ->orderBy('id')
                 ->get()
                 ->map(fn (ProjectMilestone $milestone) => [
@@ -101,7 +108,6 @@ class InvoiceController extends Controller
                     'amount' => (float) $milestone->amount,
                     'project_name' => $milestone->project?->name,
                     'client_name' => $milestone->project?->client?->company_name,
-                    'default_tax_rate' => (float) ($milestone->project?->default_tax_rate ?? 0.12),
                 ])
             : collect();
         $selectedMilestoneId = null;
@@ -113,7 +119,12 @@ class InvoiceController extends Controller
             }
         }
 
-        $proposalQuery = Project::with('client')// SALA  - NEED FURTHER OPTIMIZATION
+        $proposalQuery = Project::query()
+            ->select([
+                'id', 'client_id', 'name', 'description', 'price', 'admin_counter_price',
+                'client_counter_price', 'last_counter_by', 'deadline', 'approval_status',
+            ])
+            ->with('client:id,company_name')
             ->whereIn('approval_status', ['pending', 'countered', 'rejected'])
             ->whereNull('archived_at')
             ->latest();
@@ -128,7 +139,6 @@ class InvoiceController extends Controller
             'name'                 => $p->name,
             'description'          => $p->description,
             'price'                => (float) $p->price,
-            'default_tax_rate'     => (float) $p->default_tax_rate,
             'admin_counter_price'  => $p->admin_counter_price  ? (float) $p->admin_counter_price  : null,
             'client_counter_price' => $p->client_counter_price ? (float) $p->client_counter_price : null,
             'last_counter_by'      => $p->last_counter_by,
@@ -172,7 +182,7 @@ class InvoiceController extends Controller
     {
         return response()->json([
             'milestones' => ProjectMilestone::whereDoesntHave('invoice')
-                ->with(['project:id,name,default_tax_rate', 'project.client:id,company_name'])
+                ->with(['project:id,name', 'project.client:id,company_name'])
                 ->get(['id', 'project_id', 'title', 'amount'])
                 ->map(fn (ProjectMilestone $milestone) => [
                     'id' => $milestone->id,
@@ -180,7 +190,6 @@ class InvoiceController extends Controller
                     'amount' => (float) $milestone->amount,
                     'project_name' => $milestone->project?->name,
                     'client_name' => $milestone->project?->client?->company_name,
-                    'default_tax_rate' => (float) ($milestone->project?->default_tax_rate ?? 0.12),
                 ]),
         ]);
     }

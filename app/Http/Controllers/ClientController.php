@@ -72,7 +72,7 @@ class ClientController extends Controller
         $paid     = 0.0;
 
         foreach ($client->projects as $project) {
-            $taxRate = (float) $project->default_tax_rate;
+            $taxRate = 0.12;
 
             foreach ($project->milestones as $milestone) {
                 $amount  = (float) $milestone->amount;

@@ -69,6 +69,7 @@ class UpdateClientProjectRequest extends FormRequest
                     ->ignore($project),
             ],
             'price' => ['required', 'numeric', 'min:0', 'regex:/^\d+(\.\d{1,2})?$/'],
+            'default_tax_rate' => ['prohibited'],
             'deadline' => [
                 'sometimes',
                 'nullable',

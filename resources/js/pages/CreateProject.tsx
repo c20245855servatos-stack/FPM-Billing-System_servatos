@@ -17,7 +17,6 @@ type ProjectForm = {
     name: string;
     price: string;
     deadline: string;
-    default_tax_rate: string;
 };
 
 function dateInputValue(date: Date): string {
@@ -39,7 +38,6 @@ export default function CreateProject({ clients }: { clients: Client[] }) {
         name: '',
         price: '',
         deadline: '',
-        default_tax_rate: '12',
     });
     const { flash } = usePage<SharedData & { flash: { success?: string } }>().props;
 
@@ -50,7 +48,6 @@ export default function CreateProject({ clients }: { clients: Client[] }) {
                 setData('name', '');
                 setData('price', '');
                 setData('deadline', '');
-                setData('default_tax_rate', '12');
             },
         });
     };

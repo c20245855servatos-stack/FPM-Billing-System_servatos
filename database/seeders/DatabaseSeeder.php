@@ -107,26 +107,26 @@ class DatabaseSeeder extends Seeder
             );
         }
 
-        $this->seedInvoice($createdMilestones[0], 0.12, 'paid', [
+        $this->seedInvoice($createdMilestones[0], 'paid', [
             ['amount_paid' => 5500, 'paid_at' => '2026-10-25'],
             ['amount_paid' => 5500, 'paid_at' => '2026-10-26'],
         ]);
-        $this->seedInvoice($createdMilestones[1], 0.12, 'unpaid');
-        $this->seedInvoice($createdMilestones[2], 0.05, 'paid', [
+        $this->seedInvoice($createdMilestones[1], 'unpaid');
+        $this->seedInvoice($createdMilestones[2], 'paid', [
             ['amount_paid' => 1575, 'paid_at' => '2026-10-26'],
         ]);
-        $this->seedInvoice($createdMilestones[3], 0.12, 'paid', [
+        $this->seedInvoice($createdMilestones[3], 'paid', [
             ['amount_paid' => 1100, 'paid_at' => '2026-10-26'],
         ]);
     }
 
     private function seedInvoice(
         ProjectMilestone $milestone,
-        float $taxRate,
         string $status,
         array $payments = [],
     ): void {
         $amount = (float) $milestone->amount;
+        $taxRate = 0.12;
         $taxAmount = round($amount * $taxRate, 2);
 
         $invoice = Invoice::updateOrCreate(

@@ -40,7 +40,6 @@ type AvailableMilestone = {
     amount: number;
     project_name: string;
     client_name: string | null;
-    default_tax_rate: number;
 };
 
 type InvoicePagination = {
@@ -59,7 +58,6 @@ type Proposal = {
     name: string;
     description: string | null;
     price: number;
-    default_tax_rate: number;
     admin_counter_price: number | null;
     client_counter_price: number | null;
     last_counter_by: 'admin' | 'client' | null;
@@ -192,7 +190,8 @@ function NegotiationHistory({ proposal }: { proposal: Proposal }) {
 // ─── Admin proposal card ──────────────────────────────────────────────────────
 
 /** Tax preview shown inside the Accept confirmation dialog */
-function TaxPreview({ price, taxRate = 0.12 }: { price: number; taxRate?: number }) {
+function TaxPreview({ price }: { price: number }) {
+    const taxRate = 0.12;
     const tax   = Math.round(price * taxRate * 100) / 100;
     const total = Math.round((price + tax) * 100) / 100;
     return (
@@ -303,7 +302,7 @@ function AdminProposalCard({ proposal }: { proposal: Proposal }) {
             <NegotiationHistory proposal={proposal} />
 
             {/* ── Tax preview — always visible ── */}
-            <TaxPreview price={latestPrice} taxRate={proposal.default_tax_rate} />
+            <TaxPreview price={latestPrice} />
 
             {proposal.approval_status !== 'rejected' && (
                 <div className="mt-4 flex flex-wrap gap-2 border-t pt-3">
@@ -434,7 +433,7 @@ function ClientProposalCard({ proposal }: { proposal: Proposal }) {
             <NegotiationHistory proposal={proposal} />
 
             {/* ── Tax preview — always visible ── */}
-            <TaxPreview price={latestAdminPrice ?? proposal.price} taxRate={proposal.default_tax_rate} />
+            <TaxPreview price={latestAdminPrice ?? proposal.price} />
 
             {/* Admin countered — client's turn */}
             {adminHasTheBall && (
@@ -509,7 +508,6 @@ export default function Invoices({
     const [paymentInvoice, setPaymentInvoice] = React.useState<Invoice | null>(null);
     const createForm = useForm({
         milestone_id: initialMilestone ? String(initialMilestone.id) : '',
-        tax_rate: initialMilestone ? String(initialMilestone.default_tax_rate * 100) : '12',
     });
     const paymentForm = useForm({ amount_paid: '', paid_at: new Date().toISOString().slice(0, 10), method: 'bank_transfer' });
 
@@ -528,7 +526,6 @@ export default function Invoices({
         const first = available_milestones[0];
         createForm.setData({
             milestone_id: first ? String(first.id) : '',
-            tax_rate: first ? String(first.default_tax_rate * 100) : '12',
         });
         setCreateOpen(true);
     };
@@ -546,9 +543,8 @@ export default function Invoices({
         milestone => String(milestone.id) === createForm.data.milestone_id,
     );
 
-    const createTaxRate = (createForm.data.tax_rate ? Number(createForm.data.tax_rate) : 0) / 100;
     const createTaxAmount = selectedMilestone
-        ? Math.round(selectedMilestone.amount * createTaxRate * 100) / 100
+        ? Math.round(selectedMilestone.amount * 0.12 * 100) / 100
         : 0;
 
     const goToInvoices = (
@@ -707,7 +703,7 @@ export default function Invoices({
                                             <span>Subtotal</span><span>{currency.format(invoice.subtotal)}</span>
                                         </div>
                                         <div className="flex justify-between text-muted-foreground">
-                                            <span>Tax ({((Number(invoice.tax_rate) || 0) * 100).toFixed(2)}%)</span>
+                                            <span>Tax (12%)</span>
                                             <span>{currency.format(Number(invoice.tax_amount))}</span>
                                         </div>
                                         <div className="flex justify-between border-t pt-2 font-semibold">
@@ -802,7 +798,7 @@ export default function Invoices({
                         <DialogContent className="sm:max-w-md">
                             <DialogHeader>
                                 <DialogTitle>Create invoice</DialogTitle>
-                                <DialogDescription>Select an uninvoiced milestone and set the tax rate.</DialogDescription>
+                                <DialogDescription>Select an uninvoiced milestone. Invoice tax is fixed at 12%.</DialogDescription>
                             </DialogHeader>
                             <form
                                 className="space-y-4"
@@ -824,7 +820,6 @@ export default function Invoices({
                                             const milestone = available_milestones.find(m => m.id === Number(e.target.value));
                                             createForm.setData({
                                                 milestone_id: e.target.value,
-                                                tax_rate: milestone ? String(milestone.default_tax_rate * 100) : createForm.data.tax_rate,
                                             });
                                         }}
                                     >
@@ -837,26 +832,13 @@ export default function Invoices({
                                     </select>
                                     {createForm.errors.milestone_id && <p className="text-sm text-destructive">{createForm.errors.milestone_id}</p>}
                                 </div>
-                                <div className="space-y-2">
-                                    <Label htmlFor="invoice_tax_rate">Tax rate (%)</Label>
-                                    <Input
-                                        id="invoice_tax_rate"
-                                        type="number"
-                                        min="0"
-                                        max="100"
-                                        step="0.01"
-                                        value={createForm.data.tax_rate}
-                                        onChange={e => createForm.setData('tax_rate', e.target.value)}
-                                    />
-                                    {createForm.errors.tax_rate && <p className="text-sm text-destructive">{createForm.errors.tax_rate}</p>}
-                                </div>
                                 {selectedMilestone && (
                                     <div className="rounded-lg border bg-muted/40 px-4 py-3 text-sm space-y-1.5">
                                         <div className="flex justify-between text-muted-foreground">
                                             <span>Subtotal</span><span>{currency.format(selectedMilestone.amount)}</span>
                                         </div>
                                         <div className="flex justify-between text-muted-foreground">
-                                            <span>Tax ({(createTaxRate * 100).toFixed(2)}%)</span><span>{currency.format(createTaxAmount)}</span>
+                                            <span>Tax (12%)</span><span>{currency.format(createTaxAmount)}</span>
                                         </div>
                                         <div className="flex justify-between border-t pt-1.5 font-semibold">
                                             <span>Total amount due</span>

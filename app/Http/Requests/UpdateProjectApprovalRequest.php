@@ -14,7 +14,7 @@ class UpdateProjectApprovalRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'status' => ['required', 'in:accepted,rejected,countered'],
+            'status' => ['required', 'in:accepted,rejected'],
         ];
     }
 }

@@ -84,7 +84,20 @@ class ResourceRouteTest extends TestCase
         $this->assertDatabaseHas('projects', [
             'name' => 'New client project',
             'client_id' => $client->id,
+            'default_tax_rate' => '0.1200',
         ]);
+
+        $this->actingAs($user)
+            ->post(route('projects.store'), [
+                'name' => 'Tax Override Project',
+                'client_id' => $client->id,
+                'price' => '125.00',
+                'deadline' => now()->addMonth()->toDateString(),
+                'default_tax_rate' => 0.05,
+            ])
+            ->assertSessionHasErrors('default_tax_rate');
+
+        $this->assertDatabaseMissing('projects', ['name' => 'Tax Override Project']);
 
         $this->actingAs($user)
             ->get(route('projects.mine'))
@@ -232,6 +245,126 @@ class ResourceRouteTest extends TestCase
         $this->actingAs($user)
             ->getJson(route('invoices.create'))
             ->assertOk();
+    }
+
+    public function test_invoice_tax_is_fixed_and_cannot_be_overridden_by_requests(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $client = Client::create([
+            'company_name' => 'Fixed Tax Client',
+            'email' => 'fixed-tax@example.com',
+        ]);
+        $project = Project::create([
+            'client_id' => $client->id,
+            'name' => 'Fixed Tax Project',
+        ]);
+        $milestone = ProjectMilestone::create([
+            'project_id' => $project->id,
+            'title' => 'Fixed Tax Milestone',
+            'amount' => 100,
+            'due_date' => today()->addMonth()->toDateString(),
+        ]);
+
+        $this->actingAs($admin)
+            ->postJson(route('invoices.store'), [
+                'milestone_id' => $milestone->id,
+                'tax_rate' => 0.05,
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('tax_rate');
+
+        $response = $this->actingAs($admin)
+            ->postJson(route('invoices.store'), ['milestone_id' => $milestone->id])
+            ->assertCreated()
+            ->assertJsonPath('tax_amount', '12.00')
+            ->assertJsonPath('total_amount_due', '112.00');
+
+        $invoiceId = $response->json('id');
+
+        $this->patchJson(route('invoices.update', $invoiceId), ['tax_rate' => 0.05])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('tax_rate');
+
+        $this->assertDatabaseHas('invoices', [
+            'id' => $invoiceId,
+            'tax_rate' => '0.1200',
+            'tax_amount' => '12.00',
+            'total_amount_due' => '112.00',
+        ]);
+    }
+
+    public function test_project_negotiation_is_locked_to_the_correct_party_and_turn(): void
+    {
+        $client = Client::create([
+            'company_name' => 'Negotiation Client',
+            'email' => 'negotiation@example.com',
+        ]);
+        $user = User::factory()->create(['role' => 'user', 'email' => $client->email]);
+        $admin = User::factory()->create(['role' => 'admin']);
+        $project = Project::create([
+            'client_id' => $client->id,
+            'name' => 'Negotiation Project',
+            'price' => 100,
+            'approval_status' => 'pending',
+        ]);
+
+        $this->actingAs($admin)
+            ->patch(route('projects.counter', $project), ['admin_counter_price' => '120.00'])
+            ->assertRedirect(route('invoices.index'));
+
+        $this->actingAs($user)
+            ->patch(route('projects.client.counter', $project), ['client_counter_price' => '130.00'])
+            ->assertRedirect(route('invoices.index'));
+
+        $this->actingAs($user)
+            ->patch(route('projects.agree.counter', $project))
+            ->assertForbidden();
+
+        $this->actingAs($admin)
+            ->patch(route('projects.agree.client.counter', $project))
+            ->assertRedirect(route('invoices.index'));
+
+        $this->assertDatabaseHas('projects', [
+            'id' => $project->id,
+            'price' => '130.00',
+            'approval_status' => 'accepted',
+            'last_counter_by' => 'client',
+        ]);
+    }
+
+    public function test_clients_cannot_counter_accept_or_reject_another_clients_project(): void
+    {
+        $owner = Client::create([
+            'company_name' => 'Project Owner',
+            'email' => 'project-owner@example.com',
+        ]);
+        $otherClient = Client::create([
+            'company_name' => 'Other Project Client',
+            'email' => 'other-project-client@example.com',
+        ]);
+        $user = User::factory()->create(['role' => 'user', 'email' => $otherClient->email]);
+        $project = Project::create([
+            'client_id' => $owner->id,
+            'name' => 'Private Negotiation Project',
+            'approval_status' => 'pending',
+        ]);
+
+        $this->actingAs($user)
+            ->patch(route('projects.client.counter', $project), ['client_counter_price' => '110.00'])
+            ->assertForbidden();
+
+        $this->actingAs($user)
+            ->patch(route('projects.agree.counter', $project))
+            ->assertForbidden();
+
+        $this->actingAs($user)
+            ->patch(route('projects.client.reject', $project))
+            ->assertForbidden();
+
+        $this->assertDatabaseHas('projects', [
+            'id' => $project->id,
+            'approval_status' => 'pending',
+        ]);
     }
 
     public function test_client_and_milestone_routes_are_available_to_admins(): void

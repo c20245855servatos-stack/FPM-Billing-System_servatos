@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Client;
 use App\Models\Invoice;
+use App\Models\InvoicePayment;
 use App\Models\Project;
 use App\Models\ProjectMilestone;
 use App\Services\DomainService;
@@ -66,6 +67,25 @@ class DomainServiceTest extends TestCase
 
         $this->assertSame('Priced Project', $project->name);
         $this->assertEquals('12500.50', $project->price);
+        $this->assertEquals('0.1200', $project->default_tax_rate);
+    }
+
+    public function test_project_service_rejects_tax_rate_overrides(): void
+    {
+        $client = Client::create([
+            'company_name' => 'Tax Override Client',
+            'email' => 'tax-override@example.com',
+        ]);
+
+        $this->expectException(ValidationException::class);
+
+        app(DomainService::class)->createProject([
+            'client_id' => $client->id,
+            'name' => 'Tax Override Project',
+            'price' => 100,
+            'deadline' => now()->addYear()->toDateString(),
+            'default_tax_rate' => 0.05,
+        ]);
     }
 
     public function test_service_rejects_malformed_currency_input(): void
@@ -157,21 +177,21 @@ class DomainServiceTest extends TestCase
         app(DomainService::class)->formatCurrency(-1);
     }
 
-    public function test_invoice_tax_and_total_are_calculated_in_the_service(): void
+    public function test_invoice_tax_is_fixed_at_twelve_percent_in_the_service(): void
     {
         $milestone = $this->createMilestone(1500);
 
         $invoice = app(DomainService::class)->createInvoice([
             'milestone_id' => $milestone->id,
-            'tax_rate' => 0.05,
         ]);
 
-        $this->assertEquals('75.00', $invoice->tax_amount);
-        $this->assertEquals('1575.00', $invoice->total_amount_due);
+        $this->assertEquals('0.1200', $invoice->tax_rate);
+        $this->assertEquals('180.00', $invoice->tax_amount);
+        $this->assertEquals('1680.00', $invoice->total_amount_due);
         $this->assertSame('invoiced', $milestone->fresh()->status);
     }
 
-    public function test_invoice_service_rejects_invalid_tax_rates(): void
+    public function test_invoice_service_rejects_tax_rate_overrides(): void
     {
         $milestone = $this->createMilestone(1500);
 
@@ -179,8 +199,38 @@ class DomainServiceTest extends TestCase
 
         app(DomainService::class)->createInvoice([
             'milestone_id' => $milestone->id,
-            'tax_rate' => -0.01,
+            'tax_rate' => 0.05,
         ]);
+    }
+
+    public function test_tax_migration_normalizes_existing_invoices_and_reconciles_payments(): void
+    {
+        $milestone = $this->createMilestone(100);
+        $project = $milestone->project;
+        $project->update(['default_tax_rate' => 0.05]);
+        $invoice = Invoice::create([
+            'milestone_id' => $milestone->id,
+            'tax_rate' => 0.05,
+            'tax_amount' => 5,
+            'total_amount_due' => 105,
+            'status' => 'paid',
+        ]);
+        InvoicePayment::create([
+            'invoice_id' => $invoice->id,
+            'amount_paid' => 100,
+            'paid_at' => now(),
+            'method' => 'bank_transfer',
+        ]);
+
+        $migration = require base_path('database/migrations/2026_12_08_133100_enforce_twelve_percent_tax.php');
+        $migration->up();
+
+        $this->assertEquals('0.1200', $project->fresh()->default_tax_rate);
+        $this->assertEquals('0.1200', $invoice->fresh()->tax_rate);
+        $this->assertEquals('12.00', $invoice->fresh()->tax_amount);
+        $this->assertEquals('112.00', $invoice->fresh()->total_amount_due);
+        $this->assertSame('partial', $invoice->fresh()->status);
+        $this->assertSame('invoiced', $milestone->fresh()->status);
     }
 
     public function test_invoice_total_cannot_exceed_its_database_column_limit(): void
@@ -191,7 +241,6 @@ class DomainServiceTest extends TestCase
 
         app(DomainService::class)->createInvoice([
             'milestone_id' => $milestone->id,
-            'tax_rate' => 0.01,
         ]);
     }
 
@@ -201,11 +250,10 @@ class DomainServiceTest extends TestCase
         $service = app(DomainService::class);
         $invoice = $service->createInvoice([
             'milestone_id' => $milestone->id,
-            'tax_rate' => 0.10,
         ]);
 
         $service->recordPayment($invoice, [
-            'amount_paid' => 1100,
+            'amount_paid' => 1120,
             'method' => 'bank_transfer',
         ]);
 
@@ -218,12 +266,11 @@ class DomainServiceTest extends TestCase
         $service = app(DomainService::class);
         $invoice = $service->createInvoice([
             'milestone_id' => $this->createMilestone(100)->id,
-            'tax_rate' => 0,
         ]);
 
         $this->expectException(ValidationException::class);
 
-        $service->recordPayment($invoice, ['amount_paid' => 101]);
+        $service->recordPayment($invoice, ['amount_paid' => 113]);
     }
 
     public function test_invoice_cannot_be_marked_paid_without_full_payment(): void
@@ -231,7 +278,6 @@ class DomainServiceTest extends TestCase
         $service = app(DomainService::class);
         $invoice = $service->createInvoice([
             'milestone_id' => $this->createMilestone(100)->id,
-            'tax_rate' => 0,
         ]);
 
         $this->expectException(ValidationException::class);
@@ -245,7 +291,6 @@ class DomainServiceTest extends TestCase
         $milestone = $this->createMilestone(100);
         $invoice = $service->createInvoice([
             'milestone_id' => $milestone->id,
-            'tax_rate' => 0,
         ]);
         $payment = $service->recordPayment($invoice, [
             'amount_paid' => 50,
@@ -254,12 +299,12 @@ class DomainServiceTest extends TestCase
         ]);
 
         $updated = $service->updatePayment($invoice, $payment, [
-            'amount_paid' => 100,
+            'amount_paid' => 112,
             'paid_at' => '2026-11-18',
             'method' => 'gcash',
         ]);
 
-        $this->assertEquals('100.00', $updated->amount_paid);
+        $this->assertEquals('112.00', $updated->amount_paid);
         $this->assertSame('gcash', $updated->method);
         $this->assertSame('paid', $invoice->fresh()->status);
         $this->assertSame('paid', $milestone->fresh()->status);

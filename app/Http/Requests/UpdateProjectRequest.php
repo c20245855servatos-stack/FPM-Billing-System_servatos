@@ -37,10 +37,6 @@ class UpdateProjectRequest extends FormRequest
             ));
         }
 
-        if ($this->has('default_tax_rate')) {
-            $patch['default_tax_rate'] = InputSanitizer::percentage($this->input('default_tax_rate'));
-        }
-
         if ($this->has('deadline')) {
             $deadline = $this->input('deadline');
             $deadline = is_string($deadline) ? trim($deadline) : $deadline;
@@ -75,7 +71,7 @@ class UpdateProjectRequest extends FormRequest
                     ->ignore($this->route('project')),
             ],
             'price'            => ['sometimes', 'numeric', 'min:0', 'max:9999999999.99', 'regex:/^\d+(\.\d{1,2})?$/'],
-            'default_tax_rate' => ['sometimes', 'numeric', 'min:0', 'max:1'],
+            'default_tax_rate' => ['prohibited'],
             'deadline'         => [
                 'sometimes',
                 'nullable',

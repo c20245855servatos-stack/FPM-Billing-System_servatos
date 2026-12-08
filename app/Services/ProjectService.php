@@ -13,6 +13,8 @@ use Illuminate\Validation\ValidationException;
 
 class ProjectService
 {
+    private const TAX_RATE = 0.12;
+
     public function createProject(array $data): Project
     {
         return DB::transaction(function () use ($data) {
@@ -168,11 +170,11 @@ class ProjectService
                 'max:9999999999.99',
                 'regex:/^\d+(\.\d{1,2})?$/',
             ],
+            'default_tax_rate' => ['prohibited'],
             'description' => ['sometimes', 'nullable', 'string', 'max:1000'],
             'deadline' => $creating
                 ? ['required', 'date', 'after_or_equal:today', 'before_or_equal:'.now()->addYears(2)->toDateString()]
                 : ['sometimes', 'nullable', 'date', 'after_or_equal:today', 'before_or_equal:'.now()->addYears(2)->toDateString()],
-            'default_tax_rate' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:1'],
         ];
 
         if (! $creating) {
@@ -193,10 +195,6 @@ class ProjectService
         if (isset($validated['price'])) {
             $validated['price'] = round((float) $validated['price'], 2);
         }
-        if (isset($validated['default_tax_rate'])) {
-            $validated['default_tax_rate'] = round((float) $validated['default_tax_rate'], 4);
-        }
-
         return $validated;
     }
 
@@ -214,9 +212,6 @@ class ProjectService
         if (isset($data['price']) && is_string($data['price'])) {
             $data['price'] = InputSanitizer::currency($data['price']);
         }
-        if (array_key_exists('default_tax_rate', $data)) {
-            $data['default_tax_rate'] = InputSanitizer::percentage($data['default_tax_rate']);
-        }
         if (isset($data['milestone_titles']) && is_array($data['milestone_titles'])) {
             $data['milestone_titles'] = array_values(array_map(
                 fn ($title) => is_string($title) ? trim(strip_tags($title)) : $title,
@@ -233,9 +228,8 @@ class ProjectService
             'client_id',
             'name',
             'price',
-            'default_tax_rate',
             'description',
             'deadline',
-        ]));
+        ])) + ['default_tax_rate' => self::TAX_RATE];
     }
 }

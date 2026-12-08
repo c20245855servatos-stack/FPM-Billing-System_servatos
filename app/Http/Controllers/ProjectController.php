@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreProjectRequest;
+use App\Http\Requests\AdminCounterProjectRequest;
+use App\Http\Requests\ClientCounterProjectRequest;
 use App\Http\Requests\UpdateClientProjectRequest;
 use App\Http\Requests\UpdateProjectApprovalRequest;
 use App\Http\Requests\UpdateProjectRequest;
@@ -10,6 +12,7 @@ use App\Models\Client;
 use App\Models\Project;
 use App\Models\ProjectMilestone;
 use App\Services\ProjectService;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 
 class ProjectController extends Controller
@@ -24,7 +27,7 @@ class ProjectController extends Controller
             'description'          => $project->description,
             'deadline'             => $project->deadline?->toDateString(),
             'price'                => (float) $project->price,
-            'default_tax_rate'     => (float) $project->default_tax_rate,
+            'default_tax_rate'     => 0.12,
             'admin_counter_price'  => $project->admin_counter_price  ? (float) $project->admin_counter_price  : null,
             'client_counter_price' => $project->client_counter_price ? (float) $project->client_counter_price : null,
             'last_counter_by'      => $project->last_counter_by,
@@ -38,7 +41,7 @@ class ProjectController extends Controller
                 'amount'         => (float) $milestone->amount,
                 'status'         => $milestone->status,
                 'invoice_id'     => $milestone->invoice?->id,
-                'tax_rate'       => $milestone->invoice ? (float) $milestone->invoice->tax_rate : null,
+                'tax_rate'       => $milestone->invoice ? 0.12 : null,
                 'tax_amount'     => $milestone->invoice ? (float) $milestone->invoice->tax_amount : null,
                 'total_due'      => $milestone->invoice ? (float) $milestone->invoice->total_amount_due : null,
                 'invoice_status' => $milestone->invoice?->status,
@@ -146,7 +149,7 @@ class ProjectController extends Controller
                     'description'          => $p->description,
                     'deadline'             => $p->deadline?->toDateString(),
                     'price'                => (float) $p->price,
-                    'default_tax_rate'     => (float) $p->default_tax_rate,
+                    'default_tax_rate'     => 0.12,
                     'admin_counter_price'  => $p->admin_counter_price  ? (float) $p->admin_counter_price  : null,
                     'client_counter_price' => $p->client_counter_price ? (float) $p->client_counter_price : null,
                     'last_counter_by'      => $p->last_counter_by,
@@ -188,49 +191,81 @@ class ProjectController extends Controller
 
     public function updateApproval(UpdateProjectApprovalRequest $request, Project $project)
     {
-        $project->update(['approval_status' => $request->validated('status')]);
+        $status = $request->validated('status');
+
+        DB::transaction(function () use ($project, $status): void {
+            $lockedProject = Project::query()->lockForUpdate()->findOrFail($project->id);
+
+            if ($status === 'accepted' && $lockedProject->approval_status !== 'pending') {
+                abort(403, 'Only a pending proposal can be accepted directly.');
+            }
+
+            $canReject = $lockedProject->approval_status === 'pending'
+                || (
+                    $lockedProject->approval_status === 'countered'
+                    && $lockedProject->last_counter_by === 'client'
+                );
+
+            if ($status === 'rejected' && ! $canReject) {
+                abort(403, 'It is not the admin turn to reject this proposal.');
+            }
+
+            $lockedProject->update(['approval_status' => $status]);
+        });
+
         return redirect()->route('projects.index');
     }
 
     // Admin counters with a different price
-    public function counter(Project $project)
+    public function counter(AdminCounterProjectRequest $request, Project $project)
     {
-        // HLING FORM REQUEST
-        $data = request()->validate([
-            'admin_counter_price' => ['required', 'numeric', 'min:0.01', 'max:9999999999.99', 'regex:/^\d+(\.\d{1,2})?$/'],
-        ]);
+        $price = round((float) $request->validated('admin_counter_price'), 2);
 
-        // ADD DB TRANSACTION/ LOCK FOR UPDATE
-        $project->update([
-            'admin_counter_price'  => round((float) $data['admin_counter_price'], 2),
-            'client_counter_price' => null,  // clear client's last counter — admin has the floor
-            'last_counter_by'      => 'admin',
-            'approval_status'      => 'countered',
-        ]);
+        DB::transaction(function () use ($project, $price): void {
+            $lockedProject = Project::query()->lockForUpdate()->findOrFail($project->id);
+            $canCounter = $lockedProject->approval_status === 'pending'
+                || (
+                    $lockedProject->approval_status === 'countered'
+                    && $lockedProject->last_counter_by === 'client'
+                );
+
+            if (! $canCounter) {
+                abort(403, 'It is not the admin turn to counter.');
+            }
+
+            $lockedProject->update([
+                'admin_counter_price'  => $price,
+                'client_counter_price' => null,
+                'last_counter_by'      => 'admin',
+                'approval_status'      => 'countered',
+            ]);
+        });
 
         return redirect()->route('invoices.index')->with('success', 'Counter offer sent to client.');
     }
 
     // Client counters back — allowed whenever status=countered and it was admin's last move
     // Also allowed when last_counter_by is null (legacy rows where admin countered before the column existed)
-    public function clientCounter(Project $project)
+    public function clientCounter(ClientCounterProjectRequest $request, Project $project)
     {
-        $canCounter = $project->approval_status === 'countered'
-            && in_array($project->last_counter_by, ['admin', null], true);
+        $price = round((float) $request->validated('client_counter_price'), 2);
 
-        if (! $canCounter) {
-            abort(403, 'It is not your turn to counter.');
-        }
+        DB::transaction(function () use ($project, $price): void {
+            $lockedProject = Project::query()->lockForUpdate()->findOrFail($project->id);
+            $this->assertClientOwnsProject($lockedProject);
+            $canCounter = $lockedProject->approval_status === 'countered'
+                && in_array($lockedProject->last_counter_by, ['admin', null], true);
 
-        $data = request()->validate([
-            'client_counter_price' => ['required', 'numeric', 'min:0.01', 'max:9999999999.99', 'regex:/^\d+(\.\d{1,2})?$/'],
-        ]);
+            if (! $canCounter) {
+                abort(403, 'It is not your turn to counter.');
+            }
 
-        $project->update([
-            'client_counter_price' => round((float) $data['client_counter_price'], 2),
-            'last_counter_by'      => 'client',
-            'approval_status'      => 'countered',
-        ]);
+            $lockedProject->update([
+                'client_counter_price' => $price,
+                'last_counter_by'      => 'client',
+                'approval_status'      => 'countered',
+            ]);
+        });
 
         return redirect()->route('invoices.index')->with('success', 'Counter offer sent to admin.');
     }
@@ -238,20 +273,25 @@ class ProjectController extends Controller
     // Client agrees to the admin's latest counter
     public function agreeCounter(Project $project)
     {
-        if ($project->approval_status !== 'countered') {
-            abort(403);
-        }
+        DB::transaction(function () use ($project): void {
+            $lockedProject = Project::query()->lockForUpdate()->findOrFail($project->id);
+            $this->assertClientOwnsProject($lockedProject);
 
-        // Agree to whatever the admin last put on the table
-        $agreedPrice = $project->last_counter_by === 'admin' || $project->last_counter_by === null
-            ? ($project->admin_counter_price ?? $project->price)
-            : $project->price;
+            if (
+                $lockedProject->approval_status !== 'countered'
+                || ! in_array($lockedProject->last_counter_by, ['admin', null], true)
+            ) {
+                abort(403, 'There is no admin counter offer to accept.');
+            }
 
-        $project->update([
-            'price'            => $agreedPrice,
-            'approval_status'  => 'accepted',
-            'client_agreed_at' => now(),
-        ]);
+            $agreedPrice = $lockedProject->admin_counter_price ?? $lockedProject->price;
+
+            $lockedProject->update([
+                'price'            => $agreedPrice,
+                'approval_status'  => 'accepted',
+                'client_agreed_at' => now(),
+            ]);
+        });
 
         return redirect()->route('projects.mine')->with('success', 'You agreed to the counter offer. Your project is now active.');
     }
@@ -259,19 +299,22 @@ class ProjectController extends Controller
     // Admin agrees to client's counter — allowed whenever client has the last counter
     public function agreeClientCounter(Project $project)
     {
-        $canAgree = $project->approval_status === 'countered'
-            && $project->last_counter_by === 'client'
-            && $project->client_counter_price !== null;
+        DB::transaction(function () use ($project): void {
+            $lockedProject = Project::query()->lockForUpdate()->findOrFail($project->id);
+            $canAgree = $lockedProject->approval_status === 'countered'
+                && $lockedProject->last_counter_by === 'client'
+                && $lockedProject->client_counter_price !== null;
 
-        if (! $canAgree) {
-            abort(403, 'No client counter to accept.');
-        }
+            if (! $canAgree) {
+                abort(403, 'No client counter to accept.');
+            }
 
-        $project->update([
-            'price'            => $project->client_counter_price,
-            'approval_status'  => 'accepted',
-            'client_agreed_at' => now(),
-        ]);
+            $lockedProject->update([
+                'price'            => $lockedProject->client_counter_price,
+                'approval_status'  => 'accepted',
+                'client_agreed_at' => now(),
+            ]);
+        });
 
         return redirect()->route('invoices.index')->with('success', "Accepted the client's counter. Project is now active.");
     }
@@ -279,14 +322,29 @@ class ProjectController extends Controller
     // Client rejects — close the negotiation
     public function rejectByClient(Project $project)
     {
-        if (! in_array($project->approval_status, ['pending', 'countered'])) {
-            abort(403);
-        }
+        DB::transaction(function () use ($project): void {
+            $lockedProject = Project::query()->lockForUpdate()->findOrFail($project->id);
+            $this->assertClientOwnsProject($lockedProject);
 
-        $project->update(['approval_status' => 'rejected']);
+            if (! in_array($lockedProject->approval_status, ['pending', 'countered'])) {
+                abort(403);
+            }
+
+            $lockedProject->update(['approval_status' => 'rejected']);
+        });
 
         return redirect()->route('invoices.index')->with('success', 'Proposal rejected.');
     }
+
+    private function assertClientOwnsProject(Project $project): void
+    {
+        $user = request()->user();
+
+        if (! $user?->isUser() || ! Client::where('email', $user->email)->whereKey($project->client_id)->exists()) {
+            abort(403);
+        }
+    }
+
     public function archive(Project $project)
     {
         $project->update(['archived_at' => now()]);

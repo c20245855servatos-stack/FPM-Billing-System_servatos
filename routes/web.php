@@ -34,7 +34,7 @@ Route::middleware(['auth'])->group(function () {
                 ->with('project')
                 ->get();
             $milestoneTotal = static function (ProjectMilestone $milestone): float {
-                $taxRate = (float) ($milestone->project?->default_tax_rate ?? 0.12);
+                $taxRate = 0.12;
                 $amount = (float) $milestone->amount;
 
                 return round($amount + $amount * $taxRate, 2);
@@ -128,7 +128,7 @@ Route::middleware(['auth'])->group(function () {
         $totalDue = 0;
         $totalPaid = 0;
         foreach ($projects as $project) {
-            $taxRate = (float) $project->default_tax_rate;
+            $taxRate = 0.12;
             foreach ($project->milestones as $milestone) {
                 $invoice = $milestone->invoice;
                 if ($invoice) {

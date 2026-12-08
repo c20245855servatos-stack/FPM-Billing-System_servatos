@@ -12,6 +12,7 @@ use Illuminate\Validation\ValidationException;
 
 class InvoiceService
 {
+    private const TAX_RATE = 0.12;
     private const MAX_CURRENCY_AMOUNT = 9999999999.99;
 
     public function createInvoice(array $data): Invoice
@@ -19,7 +20,9 @@ class InvoiceService
         $data = $this->validateInvoiceData($data, creating: true);
 
         return DB::transaction(function () use ($data) {
-            $milestone = ProjectMilestone::findOrFail($data['milestone_id']);
+            $milestone = ProjectMilestone::query()
+                ->lockForUpdate()
+                ->findOrFail($data['milestone_id']);
 
             if ($milestone->invoice()->exists()) {
                 throw ValidationException::withMessages([
@@ -27,7 +30,7 @@ class InvoiceService
                 ]);
             }
 
-            $taxRate = (float) $data['tax_rate'];
+            $taxRate = self::TAX_RATE;
             $subtotal = (float) $milestone->amount;
             $taxAmount = round($subtotal * $taxRate, 2);
             $totalDue = round($subtotal + $taxAmount, 2);
@@ -54,19 +57,6 @@ class InvoiceService
 
         return DB::transaction(function () use ($invoice, $data) {
             $payload = [];
-
-            if (isset($data['tax_rate'])) {
-                $taxRate = (float) $data['tax_rate'];
-                $subtotal = (float) $invoice->milestone->amount;
-                $taxAmount = round($subtotal * $taxRate, 2);
-                $totalDue = round($subtotal + $taxAmount, 2);
-
-                $this->assertInvoiceTotalWithinColumnLimit($totalDue);
-
-                $payload['tax_rate'] = $taxRate;
-                $payload['tax_amount'] = $this->formatCurrency($taxAmount);
-                $payload['total_amount_due'] = $this->formatCurrency($totalDue);
-            }
 
             if (isset($data['status'])) {
                 $this->assertValidStatusTransition($invoice, $data['status']);
@@ -223,7 +213,7 @@ class InvoiceService
     {
         if ($totalDue > self::MAX_CURRENCY_AMOUNT) {
             throw ValidationException::withMessages([
-                'tax_rate' => ['The invoice total exceeds the maximum supported amount.'],
+                'milestone_id' => ['The invoice total exceeds the maximum supported amount.'],
             ]);
         }
     }
@@ -233,13 +223,7 @@ class InvoiceService
         $data = $this->sanitizeInvoiceInput($data);
         $rules = [
             'milestone_id' => [$creating ? 'required' : 'sometimes', 'integer', 'exists:project_milestones,id'],
-            'tax_rate' => [
-                $creating ? 'required' : 'sometimes',
-                'numeric',
-                'min:0',
-                'max:1',
-                'regex:/^\d(\.\d{1,4})?$/',
-            ],
+            'tax_rate' => ['prohibited'],
             'status' => ['sometimes', 'string', 'in:unpaid,partial,paid'],
         ];
 
@@ -247,18 +231,11 @@ class InvoiceService
         if (isset($validated['milestone_id'])) {
             $validated['milestone_id'] = (int) $validated['milestone_id'];
         }
-        if (isset($validated['tax_rate'])) {
-            $validated['tax_rate'] = (float) $validated['tax_rate'];
-        }
-
         return $validated;
     }
 
     private function sanitizeInvoiceInput(array $data): array
     {
-        if (array_key_exists('tax_rate', $data)) {
-            $data['tax_rate'] = InputSanitizer::percentage($data['tax_rate']);
-        }
         if (isset($data['status']) && is_string($data['status'])) {
             $data['status'] = strtolower(trim(strip_tags($data['status'])));
         }

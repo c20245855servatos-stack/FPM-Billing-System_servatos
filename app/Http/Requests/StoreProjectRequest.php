@@ -50,11 +50,6 @@ class StoreProjectRequest extends FormRequest
             ]);
         }
 
-        if ($this->has('default_tax_rate')) {
-            $this->merge([
-                'default_tax_rate' => InputSanitizer::percentage($this->input('default_tax_rate')),
-            ]);
-        }
     }
 
     public function rules(): array
@@ -75,6 +70,7 @@ class StoreProjectRequest extends FormRequest
                     ->where(fn ($q) => $q->where('client_id', $this->input('client_id'))),
             ],
             'price'            => ['required', 'numeric', 'min:0', 'max:9999999999.99', 'regex:/^\d+(\.\d{1,2})?$/'],
+            'default_tax_rate' => ['prohibited'],
             'description'      => ['nullable', 'string', 'max:1000'],
             'deadline'         => [
                 'required',
@@ -82,7 +78,6 @@ class StoreProjectRequest extends FormRequest
                 'after_or_equal:today',
                 'before_or_equal:'.now()->addYears(2)->toDateString(),
             ],
-            'default_tax_rate' => ['nullable', 'numeric', 'min:0', 'max:1'],
         ];
     }
 
