@@ -7,14 +7,16 @@ use App\Models\Invoice;
 use App\Models\InvoicePayment;
 use App\Models\Project;
 use App\Models\ProjectMilestone;
-use App\Services\DomainService;
+use App\Services\ClientService;
+use App\Services\InvoiceService;
 use App\Services\ProjectMilestoneService;
+use App\Services\ProjectService;
 use App\Services\TaxSettingsService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
-class DomainServiceTest extends TestCase
+class ServiceLayerTest extends TestCase
 {
     use RefreshDatabase;
 
@@ -43,7 +45,7 @@ class DomainServiceTest extends TestCase
 
     public function test_client_email_is_lowercased(): void
     {
-        $client = app(DomainService::class)->createClient([
+        $client = app(ClientService::class)->createClient([
             'company_name' => '  <b>Example Corp</b>  ',
             'email' => '  Example@GMAIL.com ',
         ]);
@@ -59,7 +61,7 @@ class DomainServiceTest extends TestCase
             'email' => 'price@example.com',
         ]);
 
-        $project = app(DomainService::class)->createProject([
+        $project = app(ProjectService::class)->createProject([
             'client_id' => $client->id,
             'name' => '  <b>Priced Project</b>  ',
             'price' => '$12,500.50',
@@ -80,7 +82,7 @@ class DomainServiceTest extends TestCase
 
         $this->expectException(ValidationException::class);
 
-        app(DomainService::class)->createProject([
+        app(ProjectService::class)->createProject([
             'client_id' => $client->id,
             'name' => 'Tax Override Project',
             'price' => 100,
@@ -98,7 +100,7 @@ class DomainServiceTest extends TestCase
 
         $this->expectException(ValidationException::class);
 
-        app(DomainService::class)->createProject([
+        app(ProjectService::class)->createProject([
             'client_id' => $client->id,
             'name' => 'Malformed Price Project',
             'price' => '1not2.00',
@@ -115,7 +117,7 @@ class DomainServiceTest extends TestCase
 
         $this->expectException(ValidationException::class);
 
-        app(DomainService::class)->createProject([
+        app(ProjectService::class)->createProject([
             'client_id' => $client->id,
             'name' => 'Too Expensive Project',
             'price' => '10000000000.00',
@@ -123,7 +125,7 @@ class DomainServiceTest extends TestCase
         ]);
     }
 
-    public function test_project_service_rejects_more_than_one_thousand_milestones(): void
+    public function test_project_service_rejects_more_than_one_hundred_milestones(): void
     {
         $client = Client::create([
             'company_name' => 'Milestone Limit Client',
@@ -136,18 +138,20 @@ class DomainServiceTest extends TestCase
 
         $this->expectException(ValidationException::class);
 
-        app(DomainService::class)->updateProject($project, [
-            'milestones_count' => 1001,
-            'milestone_titles' => array_fill(0, 1001, 'Milestone'),
+        app(ProjectService::class)->updateProject($project, [
+            'milestones_count' => 101,
+            'milestone_titles' => array_fill(0, 101, 'Milestone'),
         ]);
     }
 
     public function test_service_layer_rejects_invalid_client_project_and_milestone_input(): void
     {
-        $service = app(DomainService::class);
+        $clientService = app(ClientService::class);
+        $projectService = app(ProjectService::class);
+        $milestoneService = app(ProjectMilestoneService::class);
 
         try {
-            $service->createClient([
+            $clientService->createClient([
                 'company_name' => 'Example Corp',
                 'email' => 'not-an-email',
             ]);
@@ -162,7 +166,7 @@ class DomainServiceTest extends TestCase
         ]);
 
         try {
-            $service->createProject([
+            $projectService->createProject([
                 'client_id' => $client->id,
                 'name' => 'Missing deadline',
                 'price' => 100,
@@ -178,7 +182,7 @@ class DomainServiceTest extends TestCase
         ]);
 
         try {
-            $service->createMilestone([
+            $milestoneService->createMilestone([
                 'project_id' => $project->id,
                 'title' => 'Invalid amount',
                 'amount' => -1,
@@ -190,19 +194,12 @@ class DomainServiceTest extends TestCase
         }
     }
 
-    public function test_currency_formatter_rejects_negative_amounts(): void
-    {
-        $this->expectException(ValidationException::class);
-
-        app(DomainService::class)->formatCurrency(-1);
-    }
-
     public function test_invoice_uses_the_global_tax_rate(): void
     {
         $milestone = $this->createMilestone(1500);
         app(TaxSettingsService::class)->updateRate(0.075);
 
-        $invoice = app(DomainService::class)->createInvoice([
+        $invoice = app(InvoiceService::class)->createInvoice([
             'milestone_id' => $milestone->id,
         ]);
 
@@ -212,13 +209,53 @@ class DomainServiceTest extends TestCase
         $this->assertSame('invoiced', $milestone->fresh()->status);
     }
 
+    public function test_client_billing_summary_uses_stored_invoice_totals_and_current_rate_for_uninvoiced_work(): void
+    {
+        $client = Client::create([
+            'company_name' => 'Billing Summary Client',
+            'email' => 'billing-summary@example.com',
+        ]);
+        $project = Project::create([
+            'client_id' => $client->id,
+            'name' => 'Billing Summary Project',
+        ]);
+        $invoicedMilestone = ProjectMilestone::create([
+            'project_id' => $project->id,
+            'title' => 'Invoiced work',
+            'amount' => 100,
+            'due_date' => today()->addMonth()->toDateString(),
+        ]);
+        ProjectMilestone::create([
+            'project_id' => $project->id,
+            'title' => 'Uninvoiced work',
+            'amount' => 200,
+            'due_date' => today()->addMonth()->toDateString(),
+        ]);
+        app(TaxSettingsService::class)->updateRate(0.10);
+
+        $invoiceService = app(InvoiceService::class);
+        $invoice = $invoiceService->createInvoice(['milestone_id' => $invoicedMilestone->id]);
+        $invoiceService->recordPayment($invoice, ['amount_paid' => 50]);
+
+        $summary = app(ClientService::class)
+            ->billingSummary($client->load('projects.milestones.invoice.payments'), 0.12);
+
+        $this->assertSame([
+            'subtotal' => 300.0,
+            'tax' => 34.0,
+            'total_due' => 334.0,
+            'paid' => 50.0,
+            'balance' => 284.0,
+        ], $summary);
+    }
+
     public function test_invoice_service_rejects_tax_rate_overrides(): void
     {
         $milestone = $this->createMilestone(1500);
 
         $this->expectException(ValidationException::class);
 
-        app(DomainService::class)->createInvoice([
+        app(InvoiceService::class)->createInvoice([
             'milestone_id' => $milestone->id,
             'tax_rate' => 0.05,
         ]);
@@ -260,7 +297,7 @@ class DomainServiceTest extends TestCase
 
         $this->expectException(ValidationException::class);
 
-        app(DomainService::class)->createInvoice([
+        app(InvoiceService::class)->createInvoice([
             'milestone_id' => $milestone->id,
         ]);
     }
@@ -268,7 +305,7 @@ class DomainServiceTest extends TestCase
     public function test_payment_marks_invoice_and_milestone_paid(): void
     {
         $milestone = $this->createMilestone(1000);
-        $service = app(DomainService::class);
+        $service = app(InvoiceService::class);
         $invoice = $service->createInvoice([
             'milestone_id' => $milestone->id,
         ]);
@@ -284,7 +321,7 @@ class DomainServiceTest extends TestCase
 
     public function test_payment_cannot_exceed_invoice_balance(): void
     {
-        $service = app(DomainService::class);
+        $service = app(InvoiceService::class);
         $invoice = $service->createInvoice([
             'milestone_id' => $this->createMilestone(100)->id,
         ]);
@@ -296,7 +333,7 @@ class DomainServiceTest extends TestCase
 
     public function test_invoice_cannot_be_marked_paid_without_full_payment(): void
     {
-        $service = app(DomainService::class);
+        $service = app(InvoiceService::class);
         $invoice = $service->createInvoice([
             'milestone_id' => $this->createMilestone(100)->id,
         ]);
@@ -308,7 +345,7 @@ class DomainServiceTest extends TestCase
 
     public function test_admin_can_edit_payment_and_status_resynchronizes(): void
     {
-        $service = app(DomainService::class);
+        $service = app(InvoiceService::class);
         $milestone = $this->createMilestone(100);
         $invoice = $service->createInvoice([
             'milestone_id' => $milestone->id,

@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { ArrowRight, Check, ChevronDown, ChevronLeft, ChevronRight, FolderKanban, FolderX, Pencil, RotateCcw, X } from 'lucide-react';
+import { ArrowRight, Check, ChevronDown, ChevronLeft, ChevronRight, FolderKanban, FolderX, Info, Pencil, RotateCcw, X } from 'lucide-react';
 
 type ApprovalStatus = 'pending' | 'countered' | 'accepted' | 'rejected' | 'cancelled';
 
@@ -62,7 +62,7 @@ type Props = {
 function splitMilestoneAmount(total: string, count: string): number[] {
     const milestoneCount = Number(count);
     const totalAmount = Number(total);
-    if (!Number.isInteger(milestoneCount) || milestoneCount < 1 || milestoneCount > 1000 || !Number.isFinite(totalAmount)) return [];
+    if (!Number.isInteger(milestoneCount) || milestoneCount < 1 || milestoneCount > 100 || !Number.isFinite(totalAmount)) return [];
     const totalCents = Math.round(totalAmount * 100);
     if (totalCents < milestoneCount) return [];
     const baseCents = Math.floor(totalCents / milestoneCount);
@@ -190,9 +190,9 @@ function EditProjectDialog({ project, endpoint }: { project: Project; endpoint: 
     const milestoneCount = Number(data.milestones_count);
 
     const changeMilestoneCount = (value: string) => {
-        setData('milestones_count', value);
         const count = Number(value);
-        if (!Number.isInteger(count) || count < 0 || count > 1000) return;
+        if (!Number.isInteger(count) || count < 0 || count > 100) return;
+        setData('milestones_count', value);
         const titles = data.milestone_titles.slice(0, count);
         while (titles.length < count) titles.push(`Milestone ${titles.length + 1}`);
         setData('milestone_titles', titles);
@@ -255,7 +255,7 @@ function EditProjectDialog({ project, endpoint }: { project: Project; endpoint: 
                         </div>
                         <div className="space-y-2">
                             <Label htmlFor={`pmcount-${project.id}`}>Number of milestones</Label>
-                            <Input id={`pmcount-${project.id}`} type="number" min="0" max="1000" step="1" value={data.milestones_count} onChange={e => changeMilestoneCount(e.target.value)} aria-invalid={Boolean(errors.milestones_count)} />
+                            <Input id={`pmcount-${project.id}`} type="number" min="0" max="100" step="1" value={data.milestones_count} onChange={e => changeMilestoneCount(e.target.value)} aria-invalid={Boolean(errors.milestones_count)} />
                             {errors.milestones_count && <p className="text-sm text-destructive">{errors.milestones_count}</p>}
                         </div>
                         {data.milestone_titles.map((title, index) => (
@@ -469,6 +469,16 @@ function AdminCard({ project, taxRate, subtotal, totalTax, totalDue, totalPaid, 
                     </div>
                 </div>
             </div>
+
+            {project.approval_status === 'accepted' && project.milestones_count === 0 && !project.is_archived && (
+                <div role="status" className="flex items-start gap-2 border-t bg-primary/5 px-4 py-3 text-sm text-muted-foreground">
+                    <Info className="mt-0.5 size-4 shrink-0 text-primary" />
+                    <p>
+                        <span className="font-medium text-foreground">Project accepted without milestones.</span>
+                        {' '}Use Edit to add milestones before creating invoices.
+                    </p>
+                </div>
+            )}
 
             {/* ── Expandable body ── */}
             {expanded && (

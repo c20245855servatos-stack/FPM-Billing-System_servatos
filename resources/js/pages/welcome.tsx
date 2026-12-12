@@ -1,110 +1,269 @@
-import { type SharedData } from '@/types';
-import { Head, Link, usePage } from '@inertiajs/react';
-import { ArrowRight, CircleCheck, FolderKanban, ReceiptText, Users } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
+import AppLogoIcon from '@/components/app-logo-icon';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import AppLogoIcon from '@/components/app-logo-icon';
+import { Head, Link, usePage } from '@inertiajs/react';
+import { ArrowRight, Check, ChevronDown, CircleCheck, FolderKanban, ListChecks, ReceiptText, Users } from 'lucide-react';
 
-const steps = [
-    { label: 'Clients', description: 'Keep customer details organized.', icon: Users },
-    { label: 'Projects', description: 'Plan work around each client.', icon: FolderKanban },
-    { label: 'Invoices', description: 'Turn completed work into billing.', icon: ReceiptText },
-    { label: 'Payments', description: 'Track collection to completion.', icon: CircleCheck },
+const workflowSteps = [
+    { title: 'Clients', description: 'Share a project idea and the outcome you need.', icon: Users },
+    { title: 'Projects', description: 'Review the scope and agree on a project price.', icon: FolderKanban },
+    { title: 'Milestones', description: 'Break accepted work into clear stages.', icon: ListChecks },
+    { title: 'Invoices', description: 'Bill for work and keep balances visible.', icon: ReceiptText },
+    { title: 'Payments', description: 'Record payments and see what remains due.', icon: CircleCheck },
+];
+
+const features = [
+    {
+        title: 'Review project proposals',
+        description: 'Clients can describe the work they need. Admins can review a proposed price and agree on the project before work begins.',
+        icon: FolderKanban,
+    },
+    {
+        title: 'Keep progress understandable',
+        description: 'Use milestones to organize accepted work and completion updates to give clients a clear view of progress.',
+        icon: ListChecks,
+    },
+    {
+        title: 'Follow invoices and payments',
+        description: 'Create invoices, track paid and remaining balances, and keep project billing details together.',
+        icon: ReceiptText,
+    },
+];
+
+const faqs = [
+    {
+        question: 'Who is Jaesir Freelancer for?',
+        answer: 'It is designed for freelancers and their clients to keep project proposals, milestones, progress, invoices, and payment records in one shared workflow.',
+    },
+    {
+        question: 'Is a client’s proposed project price final?',
+        answer: 'No. A proposed price is a starting point for review. The administrator can accept or counter the proposal before the project is approved.',
+    },
+    {
+        question: 'Does the app collect payments online?',
+        answer: 'The app records payments and tracks invoice balances. Payment collection itself is handled outside the app; it does not provide an online card checkout.',
+    },
+    {
+        question: 'How are tax settings applied?',
+        answer: 'Administrators can configure the tax rate used for new invoices. Existing invoices keep the tax details saved when they were created.',
+    },
 ];
 
 export default function Welcome() {
-    const { auth } = usePage<SharedData>().props;
+    const { auth } = usePage().props;
 
     return (
         <>
-            <Head title="Home" />
-            <main className="flex min-h-screen flex-col overflow-hidden bg-background">
-                <header className="bg-sidebar text-sidebar-foreground">
-                    <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-5 sm:px-8">
-                    <Link href="/" className="flex items-center gap-3 font-semibold tracking-tight">
-                        <AppLogoIcon className="size-10" lightOnDark />
-                        Jaesir Freelancer
-                    </Link>
-                    <div className="flex items-center gap-2">
-                        {auth.user ? (
-                            <Button asChild>
-                                <Link href={route('dashboard')}>Open dashboard</Link>
-                            </Button>
-                        ) : (
-                            <>
-                                <Button variant="ghost" className="text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground" asChild>
-                                    <Link href={route('login')}>Log in</Link>
+            <Head title="Freelance Project Management">
+                <meta
+                    name="description"
+                    content="Manage freelance project proposals, milestones, progress, invoices, and payment records in one clear workflow."
+                />
+            </Head>
+            <div className="min-h-screen bg-background text-foreground">
+                <header className="border-b border-sidebar-border bg-sidebar text-sidebar-foreground">
+                    <div className="mx-auto flex min-h-16 max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-8">
+                        <Link href={route('home')} className="flex min-w-0 items-center gap-2 font-semibold">
+                            <AppLogoIcon className="size-8 shrink-0" themeAware />
+                            <span className="truncate text-sm sm:text-base">Jaesir Freelancer</span>
+                        </Link>
+                        <nav aria-label="Account" className="flex shrink-0 items-center gap-1 sm:gap-3">
+                            {auth.user ? (
+                                <Button asChild size="sm">
+                                    <Link href={route('dashboard')}>Dashboard</Link>
                                 </Button>
-                                <Button asChild>
-                                    <Link href={route('register')}>Get started</Link>
-                                </Button>
-                            </>
-                        )}
-                    </div>
+                            ) : (
+                                <>
+                                    <Button asChild size="sm" variant="ghost" className="hidden sm:inline-flex">
+                                        <Link href={route('login')}>Log in</Link>
+                                    </Button>
+                                    <Button asChild size="sm">
+                                        <Link href={route('register')}>Get started</Link>
+                                    </Button>
+                                </>
+                            )}
+                        </nav>
                     </div>
                 </header>
 
-                <div className="mx-auto grid w-full max-w-6xl flex-1 gap-12 px-5 py-16 sm:px-8 lg:grid-cols-[1fr_0.95fr] lg:items-center lg:py-24">
-                    <section>
-                        <Badge variant="outline" className="mb-6 border-primary/20 bg-primary/5 px-3 py-1 text-primary">
-                            Project and billing workflow
-                        </Badge>
-                        <h1 className="max-w-xl text-5xl font-semibold tracking-tight sm:text-6xl">
-                            From project work to <span className="text-primary">paid invoice.</span>
-                        </h1>
-                        <p className="mt-6 max-w-xl text-lg leading-8 text-muted-foreground">
-                            A clear workspace for managing clients, projects, milestones, invoices, and payments in one connected billing flow.
-                        </p>
-                        <div className="mt-8 flex flex-wrap gap-3">
-                            <Button size="lg" asChild>
-                                <Link href={auth.user ? route('dashboard') : route('register')}>
-                                    {auth.user ? 'View dashboard' : 'Create your account'}
-                                    <ArrowRight className="size-4" />
-                                </Link>
-                            </Button>
-                            {!auth.user && (
-                                <Button size="lg" variant="outline" asChild>
-                                    <Link href={route('login')}>Log in</Link>
-                                </Button>
-                            )}
+                <main>
+                    <section className="mx-auto grid max-w-6xl items-center gap-10 px-4 py-12 sm:px-8 sm:py-16 lg:grid-cols-2 lg:gap-14 lg:py-20">
+                        <div>
+                            <p className="mb-4 text-sm font-semibold tracking-wide text-primary">A simpler freelance workflow</p>
+                            <h1 className="max-w-xl text-4xl font-semibold tracking-tight text-balance sm:text-5xl lg:text-6xl">
+                                From project idea to paid invoice.
+                            </h1>
+                            <p className="mt-5 max-w-xl text-base leading-7 text-muted-foreground sm:text-lg">
+                                Keep client requests, project milestones, progress updates, invoices, and payment records connected in one place.
+                            </p>
+                            <div className="mt-8 flex flex-wrap items-center gap-3">
+                                {auth.user ? (
+                                    <Button asChild size="lg">
+                                        <Link href={route('dashboard')}>
+                                            Open dashboard <ArrowRight className="ml-2 size-4" />
+                                        </Link>
+                                    </Button>
+                                ) : (
+                                    <>
+                                        <Button asChild size="lg">
+                                            <Link href={route('register')}>
+                                                Create your account <ArrowRight className="ml-2 size-4" />
+                                            </Link>
+                                        </Button>
+                                        <Button asChild size="lg" variant="outline">
+                                            <Link href={route('login')}>Log in</Link>
+                                        </Button>
+                                    </>
+                                )}
+                            </div>
+                            <p className="mt-4 text-sm text-muted-foreground">
+                                A shared workspace for freelancers and clients, with clear project and billing status.
+                            </p>
+                        </div>
+
+                        <Card className="border-border/80 shadow-lg shadow-black/5">
+                            <CardContent className="p-5 sm:p-7">
+                                <div className="mb-6">
+                                    <p className="text-sm font-medium text-muted-foreground">One connected workflow</p>
+                                    <h2 className="mt-1 text-xl font-semibold">Keep every stage in view</h2>
+                                </div>
+                                <ol className="space-y-5">
+                                    {workflowSteps.map((step, index) => {
+                                        const Icon = step.icon;
+
+                                        return (
+                                            <li key={step.title} className="flex gap-4">
+                                                <div className="relative flex w-10 shrink-0 justify-center">
+                                                    {index < workflowSteps.length - 1 && (
+                                                        <span aria-hidden="true" className="absolute top-10 h-8 w-px bg-border" />
+                                                    )}
+                                                    <span className="relative z-10 flex size-10 items-center justify-center rounded-full bg-primary/10 text-primary">
+                                                        <Icon className="size-5" />
+                                                    </span>
+                                                </div>
+                                                <div className="pt-0.5">
+                                                    <h3 className="font-medium">{step.title}</h3>
+                                                    <p className="mt-1 text-sm leading-6 text-muted-foreground">{step.description}</p>
+                                                </div>
+                                            </li>
+                                        );
+                                    })}
+                                </ol>
+                            </CardContent>
+                        </Card>
+                    </section>
+
+                    <section id="features" className="border-y bg-muted/40">
+                        <div className="mx-auto max-w-6xl px-4 py-14 sm:px-8 sm:py-16">
+                            <div className="max-w-2xl">
+                                <p className="text-sm font-semibold tracking-wide text-primary">Built around real project work</p>
+                                <h2 className="mt-2 text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
+                                    The details freelancers and clients need to stay aligned.
+                                </h2>
+                            </div>
+                            <div className="mt-8 grid gap-4 md:grid-cols-3">
+                                {features.map((feature) => {
+                                    const Icon = feature.icon;
+
+                                    return (
+                                        <Card key={feature.title} className="h-full bg-card">
+                                            <CardContent className="p-5">
+                                                <span className="flex size-10 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                                                    <Icon className="size-5" />
+                                                </span>
+                                                <h3 className="mt-4 font-semibold">{feature.title}</h3>
+                                                <p className="mt-2 text-sm leading-6 text-muted-foreground">{feature.description}</p>
+                                            </CardContent>
+                                        </Card>
+                                    );
+                                })}
+                            </div>
                         </div>
                     </section>
 
-                    <Card className="relative overflow-hidden border-sidebar-border bg-sidebar text-sidebar-foreground shadow-xl shadow-foreground/10">
-                        <CardContent className="p-5 sm:p-7">
-                            <div className="mb-5">
-                                <p className="text-sm font-medium text-sidebar-primary">One connected workflow</p>
-                                <h2 className="mt-1 text-xl font-semibold tracking-tight sm:text-2xl">From first client to final payment</h2>
-                            </div>
-                            <div className="grid gap-3">
-                                {steps.map(({ label, description, icon: Icon }, index) => (
-                                    <div key={label}>
-                                        <div className="flex items-center gap-4 rounded-xl border border-sidebar-border bg-sidebar-accent p-4 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-sidebar-primary/60 hover:shadow-lg">
-                                            <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-sidebar-primary/15 text-sidebar-primary">
-                                                <Icon className="size-5" />
-                                            </span>
-                                            <div className="min-w-0 flex-1">
-                                                <p className="font-semibold text-sidebar-foreground">{label}</p>
-                                                <p className="mt-1 text-sm text-sidebar-foreground/70">{description}</p>
-                                            </div>
-                                            <Badge className="rounded-full border-0 bg-sidebar-primary px-2.5 text-sidebar-primary-foreground">
-                                                {index + 1}
-                                            </Badge>
-                                        </div>
-                                        {index < steps.length - 1 && (
-                                            <div className="mx-auto h-3 w-px bg-sidebar-primary/50" />
-                                        )}
-                                    </div>
+                    <section id="how-it-works" className="mx-auto max-w-6xl px-4 py-14 sm:px-8 sm:py-16">
+                        <div className="max-w-2xl">
+                            <p className="text-sm font-semibold tracking-wide text-primary">Clear roles, shared visibility</p>
+                            <h2 className="mt-2 text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
+                                Both sides know what happens next.
+                            </h2>
+                        </div>
+                        <div className="mt-8 grid gap-4 md:grid-cols-2">
+                            <Card>
+                                <CardContent className="p-5 sm:p-6">
+                                    <h3 className="flex items-center gap-2 font-semibold">
+                                        <Users className="size-5 text-primary" /> For freelancers and admins
+                                    </h3>
+                                    <ul className="mt-4 space-y-3 text-sm leading-6 text-muted-foreground">
+                                        <li className="flex gap-2"><Check className="mt-1 size-4 shrink-0 text-primary" /> Review client requests and proposed prices.</li>
+                                        <li className="flex gap-2"><Check className="mt-1 size-4 shrink-0 text-primary" /> Accept projects, organize milestones, and update progress.</li>
+                                        <li className="flex gap-2"><Check className="mt-1 size-4 shrink-0 text-primary" /> Issue invoices and record payments against balances.</li>
+                                    </ul>
+                                </CardContent>
+                            </Card>
+                            <Card>
+                                <CardContent className="p-5 sm:p-6">
+                                    <h3 className="flex items-center gap-2 font-semibold">
+                                        <Users className="size-5 text-primary" /> For clients
+                                    </h3>
+                                    <ul className="mt-4 space-y-3 text-sm leading-6 text-muted-foreground">
+                                        <li className="flex gap-2"><Check className="mt-1 size-4 shrink-0 text-primary" /> Describe a project and submit a proposed budget.</li>
+                                        <li className="flex gap-2"><Check className="mt-1 size-4 shrink-0 text-primary" /> Follow accepted project progress and milestones.</li>
+                                        <li className="flex gap-2"><Check className="mt-1 size-4 shrink-0 text-primary" /> Review invoices and see recorded payment status.</li>
+                                    </ul>
+                                </CardContent>
+                            </Card>
+                        </div>
+                    </section>
+
+                    <section id="faq" className="border-y bg-muted/40">
+                        <div className="mx-auto max-w-3xl px-4 py-14 sm:px-8 sm:py-16">
+                            <p className="text-sm font-semibold tracking-wide text-primary">Good to know</p>
+                            <h2 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">Frequently asked questions</h2>
+                            <div className="mt-6 divide-y divide-border border-y border-border">
+                                {faqs.map((faq) => (
+                                    <details key={faq.question} className="group py-4">
+                                        <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-medium marker:hidden focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">
+                                            <span>{faq.question}</span>
+                                            <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
+                                        </summary>
+                                        <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">{faq.answer}</p>
+                                    </details>
                                 ))}
                             </div>
-                        </CardContent>
-                    </Card>
-                </div>
-                <footer className="bg-sidebar px-5 py-4 text-center text-xs text-sidebar-foreground/75 sm:px-8">
-                    Jaesir Freelancer · Client and project billing
+                        </div>
+                    </section>
+
+                    <section className="mx-auto max-w-6xl px-4 py-12 sm:px-8 sm:py-16">
+                        <div className="rounded-2xl bg-primary px-6 py-8 text-primary-foreground sm:px-10 sm:py-10">
+                            <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
+                                <div>
+                                    <h2 className="text-2xl font-semibold text-balance sm:text-3xl">Ready to bring project work and billing together?</h2>
+                                    <p className="mt-2 max-w-2xl text-sm leading-6 text-primary-foreground/80">
+                                        Get started with a shared workflow for project requests, progress, invoices, and payment records.
+                                    </p>
+                                </div>
+                                <Button asChild variant="secondary" className="shrink-0">
+                                    <Link href={auth.user ? route('dashboard') : route('register')}>
+                                        {auth.user ? 'Open dashboard' : 'Get started'} <ArrowRight className="ml-2 size-4" />
+                                    </Link>
+                                </Button>
+                            </div>
+                        </div>
+                    </section>
+                </main>
+
+                <footer className="border-t bg-sidebar text-sidebar-foreground">
+                    <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-6 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between sm:px-8">
+                        <span>Jaesir Freelancer</span>
+                        <nav aria-label="Footer" className="flex gap-5">
+                            <a className="hover:text-foreground" href="#features">Features</a>
+                            <a className="hover:text-foreground" href="#how-it-works">How it works</a>
+                            <a className="hover:text-foreground" href="#faq">FAQ</a>
+                        </nav>
+                    </div>
                 </footer>
-            </main>
+            </div>
         </>
     );
 }

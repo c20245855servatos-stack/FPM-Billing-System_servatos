@@ -122,12 +122,18 @@ function WorkProgress({ invoice, isAdmin }: { invoice: Invoice; isAdmin: boolean
                         <div className="flex items-center gap-2">
                             <Input
                                 id={`progress-${invoice.id}`}
-                                type="number"
-                                min={0}
-                                max={100}
-                                step={1}
+                                type="text"
+                                inputMode="numeric"
+                                pattern="[0-9]*"
+                                maxLength={3}
+                                required
                                 value={form.data.progress_percent}
-                                onChange={event => form.setData('progress_percent', event.target.value)}
+                                onChange={event => {
+                                    const value = event.target.value;
+                                    if (value === '' || (/^\d{1,3}$/.test(value) && Number(value) <= 100)) {
+                                        form.setData('progress_percent', value);
+                                    }
+                                }}
                                 aria-invalid={Boolean(form.errors.progress_percent)}
                                 className="h-9 w-24"
                             />

@@ -63,7 +63,7 @@ function AdminDashboard({ summary, revenueReport, recentInvoices, recentProjects
             </div>
 
             {/* Summary cards */}
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 {cards.map(({ label, value, icon: Icon, href }) => {
                     const card = (
                         <Card className={`h-full transition-all ${href || label === 'Paid revenue' ? 'cursor-pointer hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-md' : ''}`}>
@@ -104,7 +104,7 @@ function AdminDashboard({ summary, revenueReport, recentInvoices, recentProjects
                             Weekly and monthly revenue reflect recorded invoice payments by payment date.
                         </DialogDescription>
                     </DialogHeader>
-                    <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         {[
                             { label: 'Paid revenue to date', value: summary.paid_amount },
                             { label: 'Paid this week', value: revenueReport.weekly_paid },
@@ -147,7 +147,7 @@ function AdminDashboard({ summary, revenueReport, recentInvoices, recentProjects
             </Card>
 
             {/* Recent data */}
-            <div className="grid gap-6 xl:grid-cols-[minmax(0,1.45fr)_minmax(280px,0.55fr)]">
+            <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1.45fr)_minmax(280px,0.55fr)]">
                 <Card>
                     <CardHeader className="flex flex-row items-center justify-between">
                         <CardTitle>Recent invoices</CardTitle>
@@ -242,7 +242,7 @@ function ClientDashboard({ summary, recentInvoices, recentProjects }: Omit<Clien
             </div>
 
             {/* Summary cards */}
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 {cards.map(({ label, value, icon: Icon, href }) => {
                     const card = (
                         <Card className={`h-full transition-all ${href ? 'cursor-pointer hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-md' : ''}`}>
@@ -293,7 +293,7 @@ function ClientDashboard({ summary, recentInvoices, recentProjects }: Omit<Clien
             </Card>
 
             {/* Recent data */}
-            <div className="grid gap-6 xl:grid-cols-[minmax(0,1.45fr)_minmax(280px,0.55fr)]">
+            <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1.45fr)_minmax(280px,0.55fr)]">
                 <Card>
                     <CardHeader className="flex flex-row items-center justify-between">
                         <CardTitle>My invoices</CardTitle>

@@ -152,6 +152,27 @@
         @apply border-border;
     }
 
+    input[type='date'] {
+        position: relative;
+        padding-right: 2.75rem;
+        color-scheme: light;
+    }
+
+    .dark input[type='date'] {
+        color-scheme: dark;
+    }
+
+    input[type='date']::-webkit-calendar-picker-indicator {
+        position: absolute;
+        top: 50%;
+        right: 0.75rem;
+        width: 1rem;
+        height: 1rem;
+        margin: 0;
+        transform: translateY(-50%);
+        cursor: pointer;
+    }
+
     body {
         @apply bg-background text-foreground;
     }

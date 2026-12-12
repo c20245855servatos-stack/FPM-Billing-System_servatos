@@ -89,7 +89,7 @@ export default function CreateProject({ clients }: { clients: Client[] }) {
                 <header className="border-b border-sidebar-border bg-sidebar text-sidebar-foreground">
                     <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5 sm:px-8">
                         <Link href="/" className="flex items-center gap-2.5 font-semibold tracking-tight">
-                            <AppLogoIcon className="size-9" lightOnDark />
+                            <AppLogoIcon className="size-9" themeAware />
                             <span>Jaesir Freelancer</span>
                         </Link>
                         <span className="hidden text-sm text-sidebar-foreground/75 sm:inline">Project workspace</span>

@@ -766,7 +766,7 @@ class ResourceRouteTest extends TestCase
             ->assertSessionHasErrors('client_id');
     }
 
-    public function test_projects_allow_up_to_one_thousand_milestones(): void
+    public function test_projects_allow_up_to_one_hundred_milestones(): void
     {
         $client = Client::create([
             'company_name' => 'Milestone Limit Client',
@@ -784,43 +784,43 @@ class ResourceRouteTest extends TestCase
         ]);
         $titles = array_map(
             fn (int $number) => 'Milestone '.$number,
-            range(1, 1000),
+            range(1, 100),
         );
 
         $this->actingAs($user)
             ->patch(route('projects.mine.update', $project), [
                 'name' => $project->name,
                 'price' => '1000.00',
-                'milestones_count' => '1000',
+                'milestones_count' => '100',
                 'milestone_titles' => $titles,
             ])
             ->assertRedirect(route('projects.mine'));
 
-        $this->assertSame(1000, ProjectMilestone::where('project_id', $project->id)->count());
+        $this->assertSame(100, ProjectMilestone::where('project_id', $project->id)->count());
 
-        $titles[] = 'Milestone 1001';
+        $titles[] = 'Milestone 101';
         $this->actingAs($user)
             ->patch(route('projects.mine.update', $project), [
                 'name' => $project->name,
-                'price' => '1001.00',
-                'milestones_count' => '1001',
+                'price' => '101.00',
+                'milestones_count' => '101',
                 'milestone_titles' => $titles,
             ])
             ->assertSessionHasErrors('milestones_count');
 
         $project->update(['approval_status' => 'accepted']);
-        $titles = array_slice($titles, 0, 1000);
+        $titles = array_slice($titles, 0, 100);
         $this->actingAs($admin)
             ->patch(route('projects.update', $project), [
-                'milestones_count' => '1000',
+                'milestones_count' => '100',
                 'milestone_titles' => $titles,
             ])
             ->assertRedirect(route('projects.index'));
 
-        $titles[] = 'Milestone 1001';
+        $titles[] = 'Milestone 101';
         $this->actingAs($admin)
             ->patch(route('projects.update', $project), [
-                'milestones_count' => '1001',
+                'milestones_count' => '101',
                 'milestone_titles' => $titles,
             ])
             ->assertSessionHasErrors('milestones_count');

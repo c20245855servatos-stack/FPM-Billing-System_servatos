@@ -62,7 +62,7 @@ export function AppHeader({ breadcrumbs = [] }: AppHeaderProps) {
                                 <SheetTitle className="sr-only">Navigation Menu</SheetTitle>
                                 <SheetHeader className="flex justify-start text-left">
                                     <div className="flex items-center gap-2 font-semibold">
-                                        <AppLogoIcon className="size-8" lightOnDark />
+                                        <AppLogoIcon className="size-8" themeAware />
                                         <span>Jaesir Freelancer</span>
                                     </div>
                                 </SheetHeader>
