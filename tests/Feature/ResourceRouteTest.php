@@ -111,6 +111,57 @@ class ResourceRouteTest extends TestCase
             ->assertDontSee('Other client project');
     }
 
+    public function test_client_projects_are_paginated_in_groups_of_five_and_remain_scoped(): void
+    {
+        $client = Client::create([
+            'company_name' => 'Pagination Client',
+            'email' => 'pagination@example.com',
+        ]);
+        $user = User::factory()->create([
+            'role' => 'user',
+            'email' => $client->email,
+        ]);
+        $otherClient = Client::create([
+            'company_name' => 'Other Pagination Client',
+            'email' => 'other-pagination@example.com',
+        ]);
+
+        foreach (range(1, 6) as $number) {
+            Project::create([
+                'client_id' => $client->id,
+                'name' => "Client Project {$number}",
+                'price' => 100,
+            ]);
+        }
+
+        Project::create([
+            'client_id' => $otherClient->id,
+            'name' => 'Other Client Project',
+            'price' => 100,
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('projects.mine'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Projects')
+                ->has('projects', 5)
+                ->where('pagination.current_page', 1)
+                ->where('pagination.per_page', 5)
+                ->where('pagination.total', 6))
+            ->assertDontSee('Other Client Project');
+
+        $this->get(route('projects.mine', ['page' => 2]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Projects')
+                ->has('projects', 1)
+                ->where('pagination.current_page', 2)
+                ->where('pagination.per_page', 5)
+                ->where('pagination.total', 6))
+            ->assertDontSee('Other Client Project');
+    }
+
     public function test_clients_can_edit_pending_projects_but_not_approved_or_rejected_projects(): void
     {
         $client = Client::create([

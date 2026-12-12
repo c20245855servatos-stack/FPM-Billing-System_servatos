@@ -141,15 +141,27 @@ class ProjectController extends Controller
         $client = Client::where('email', $user->email)->first();
 
         $taxRate = $this->taxSettings->currentRate();
-        $projects = $client
+        $paginator = $client
             ? $client->projects()
                 ->with(['milestones' => fn ($q) => $q->with('invoice.payments')->orderBy('id')])
                 ->withCount('milestones')
                 ->active()
                 ->latest()
-                ->get()
+                ->paginate(5)
+                ->withQueryString()
+            : null;
+        $projects = $paginator
+            ? $paginator->getCollection()
                 ->map(fn (Project $project) => $this->mapProject($project, $taxRate))
             : collect();
+        $pagination = $paginator ? [
+            'current_page' => $paginator->currentPage(),
+            'last_page'    => $paginator->lastPage(),
+            'per_page'     => $paginator->perPage(),
+            'total'        => $paginator->total(),
+            'from'         => $paginator->firstItem(),
+            'to'           => $paginator->lastItem(),
+        ] : null;
 
         // Also pass pending/countered proposals so client can see/act on them
         $proposals = $client
@@ -176,8 +188,9 @@ class ProjectController extends Controller
             : collect();
 
         return Inertia::render('Projects', [
-            'projects'  => $projects,
-            'proposals' => $proposals,
+            'projects'   => $projects,
+            'proposals'  => $proposals,
+            'pagination' => $pagination,
         ]);
     }
 

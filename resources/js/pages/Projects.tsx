@@ -347,9 +347,9 @@ function CancelProjectAction({ project }: { project: Project }) {
 
 // ─── pagination bar ───────────────────────────────────────────────────────────
 
-function PaginationBar({ pagination }: { pagination: Pagination }) {
+function PaginationBar({ pagination, href = '/projects' }: { pagination: Pagination; href?: string }) {
     const { current_page, last_page, total, from, to } = pagination;
-    const go = (page: number) => router.get('', { page }, { preserveScroll: true, preserveState: true });
+    const go = (page: number) => router.get(href, { page }, { preserveScroll: true, preserveState: true });
 
     return (
         <div className="flex flex-col items-center justify-between gap-3 sm:flex-row">
@@ -583,7 +583,7 @@ export default function Projects({ projects, pagination, show_archived = false }
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Projects" />
-            <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 bg-background p-4 md:p-8">
+            <div className={`mx-auto flex w-full flex-1 flex-col gap-6 bg-background p-4 md:p-8 ${isAdmin ? 'max-w-7xl' : 'max-w-5xl'}`}>
 
                 {/* ── Header ── */}
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -672,8 +672,9 @@ export default function Projects({ projects, pagination, show_archived = false }
 
                 ) : (
                     /* ── Client: card view ── */
-                    <div className="flex flex-col gap-5 max-w-2xl">
-                        {projects.map((project) => {
+                    <>
+                        <div className="flex flex-col gap-5">
+                            {projects.map((project) => {
                             const taxRate   = project.tax_rate;
                             const subtotal  = project.milestones.reduce((s, m) => s + m.amount, 0);
                             const totalTax  = project.milestones.reduce((s, m) => {
@@ -821,8 +822,12 @@ export default function Projects({ projects, pagination, show_archived = false }
                                     )}
                                 </div>
                             );
-                        })}
-                    </div>
+                            })}
+                        </div>
+                        {pagination && pagination.last_page > 1 && (
+                            <PaginationBar pagination={pagination} href="/my-projects" />
+                        )}
+                    </>
                 )}
             </div>
         </AppLayout>

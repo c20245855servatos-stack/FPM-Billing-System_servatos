@@ -95,7 +95,7 @@ function WorkProgress({ invoice, isAdmin }: { invoice: Invoice; isAdmin: boolean
                 <p className="text-sm font-semibold">{invoice.progress_percent}%</p>
             </div>
             <div
-                className="mt-2 h-2 overflow-hidden rounded-full bg-muted"
+                className="mt-2 h-2.5 overflow-hidden rounded-full bg-muted-foreground/25 dark:bg-muted-foreground/40"
                 role="progressbar"
                 aria-label={`Milestone work progress: ${invoice.progress_percent}%`}
                 aria-valuemin={0}
@@ -103,7 +103,7 @@ function WorkProgress({ invoice, isAdmin }: { invoice: Invoice; isAdmin: boolean
                 aria-valuenow={invoice.progress_percent}
             >
                 <div
-                    className="h-full rounded-full bg-secondary transition-[width]"
+                    className="h-full rounded-full bg-primary transition-[width]"
                     style={{ width: `${invoice.progress_percent}%` }}
                 />
             </div>
