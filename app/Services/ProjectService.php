@@ -79,7 +79,7 @@ class ProjectService
                 ]);
             }
 
-            $project->update($this->projectAttributes($data));
+            $project->update($this->projectAttributes($data, $project));
 
             if ($planChanged || $titlesChanged) {
                 $this->syncMilestones($project, $milestones, $milestoneCount, $totalCents, $milestoneTitles, $planChanged);
@@ -222,7 +222,7 @@ class ProjectService
         return $data;
     }
 
-    private function projectAttributes(array $data): array
+    private function projectAttributes(array $data, ?Project $project = null): array
     {
         return array_intersect_key($data, array_flip([
             'client_id',
@@ -230,6 +230,6 @@ class ProjectService
             'price',
             'description',
             'deadline',
-        ])) + ['default_tax_rate' => self::TAX_RATE];
+        ])) + ['default_tax_rate' => $project?->default_tax_rate ?? self::TAX_RATE];
     }
 }

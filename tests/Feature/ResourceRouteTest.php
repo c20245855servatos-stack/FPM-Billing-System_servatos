@@ -77,6 +77,7 @@ class ResourceRouteTest extends TestCase
         $this->actingAs($user)
             ->post(route('projects.store'), [
                 'name' => 'New client project',
+                'description' => 'A responsive website redesign with a refreshed visual system.',
                 'client_id' => $otherClient->id,
                 'price' => '125.00',
                 'deadline' => now()->addMonth()->toDateString(),
@@ -85,6 +86,7 @@ class ResourceRouteTest extends TestCase
 
         $this->assertDatabaseHas('projects', [
             'name' => 'New client project',
+            'description' => 'A responsive website redesign with a refreshed visual system.',
             'client_id' => $client->id,
             'default_tax_rate' => '0.1200',
         ]);
@@ -105,6 +107,7 @@ class ResourceRouteTest extends TestCase
             ->get(route('projects.mine'))
             ->assertOk()
             ->assertSee('New client project')
+            ->assertSee('A responsive website redesign with a refreshed visual system.')
             ->assertDontSee('Other client project');
     }
 
@@ -311,6 +314,57 @@ class ResourceRouteTest extends TestCase
             ->assertOk();
     }
 
+    public function test_admin_can_filter_invoices_by_client_without_changing_client_scope(): void
+    {
+        $clientA = Client::create([
+            'company_name' => 'Alpha Client',
+            'email' => 'alpha-invoices@example.com',
+        ]);
+        $clientB = Client::create([
+            'company_name' => 'Beta Client',
+            'email' => 'beta-invoices@example.com',
+        ]);
+        $clientUser = User::factory()->create(['role' => 'user', 'email' => $clientA->email]);
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $createInvoice = function (Client $client, string $projectName) {
+            $project = Project::create([
+                'client_id' => $client->id,
+                'name' => $projectName,
+            ]);
+            $milestone = ProjectMilestone::create([
+                'project_id' => $project->id,
+                'title' => 'Delivery',
+                'amount' => 100,
+                'due_date' => today()->addMonth()->toDateString(),
+            ]);
+
+            return app(InvoiceService::class)->createInvoice(['milestone_id' => $milestone->id]);
+        };
+        $invoiceA = $createInvoice($clientA, 'Alpha project');
+        $createInvoice($clientB, 'Beta project');
+
+        $this->actingAs($admin)
+            ->get(route('invoices.index', ['client_id' => $clientA->id]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('filters.client_id', $clientA->id)
+                ->has('clients', 2)
+                ->has('invoices.data', 1)
+                ->where('invoices.data.0.id', $invoiceA->id)
+            );
+
+        $this->actingAs($clientUser)
+            ->get(route('invoices.index', ['client_id' => $clientB->id]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('filters.client_id', null)
+                ->has('clients', 0)
+                ->has('invoices.data', 1)
+                ->where('invoices.data.0.id', $invoiceA->id)
+            );
+    }
+
     public function test_invoice_tax_is_fixed_and_cannot_be_overridden_by_requests(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
@@ -354,6 +408,126 @@ class ResourceRouteTest extends TestCase
             'tax_rate' => '0.1200',
             'tax_amount' => '12.00',
             'total_amount_due' => '112.00',
+        ]);
+    }
+
+    public function test_admin_can_change_global_tax_in_settings_for_future_invoices_only(): void
+    {
+        $client = Client::create([
+            'company_name' => 'Project Tax Client',
+            'email' => 'project-tax@example.com',
+        ]);
+        $clientUser = User::factory()->create(['role' => 'user', 'email' => $client->email]);
+        $admin = User::factory()->create(['role' => 'admin']);
+        $project = Project::create([
+            'client_id' => $client->id,
+            'name' => 'Project Tax Test',
+        ]);
+        $firstMilestone = ProjectMilestone::create([
+            'project_id' => $project->id,
+            'title' => 'First delivery',
+            'amount' => 100,
+            'due_date' => today()->addMonth()->toDateString(),
+        ]);
+        $secondMilestone = ProjectMilestone::create([
+            'project_id' => $project->id,
+            'title' => 'Second delivery',
+            'amount' => 100,
+            'due_date' => today()->addMonths(2)->toDateString(),
+        ]);
+        $existingInvoice = app(InvoiceService::class)->createInvoice([
+            'milestone_id' => $firstMilestone->id,
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('settings.tax'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('taxPercent', 12));
+
+        $this->actingAs($admin)
+            ->patchJson(route('settings.tax.update'), ['tax_percent' => 0])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('tax_percent');
+
+        $this->from('/settings/tax')
+            ->actingAs($admin)
+            ->patch(route('settings.tax.update'), ['tax_percent' => '15.5'])
+            ->assertRedirect('/settings/tax');
+
+        $this->assertDatabaseHas('global_settings', [
+            'id' => 1,
+            'tax_rate' => '0.1550',
+        ]);
+        $this->assertDatabaseHas('invoices', [
+            'id' => $existingInvoice->id,
+            'tax_rate' => '0.1200',
+            'tax_amount' => '12.00',
+            'total_amount_due' => '112.00',
+        ]);
+
+        $newInvoice = app(InvoiceService::class)->createInvoice([
+            'milestone_id' => $secondMilestone->id,
+        ]);
+        $this->assertDatabaseHas('invoices', [
+            'id' => $newInvoice->id,
+            'tax_rate' => '0.1550',
+            'tax_amount' => '15.50',
+            'total_amount_due' => '115.50',
+        ]);
+
+        $this->actingAs($clientUser)
+            ->get(route('settings.tax'))
+            ->assertForbidden();
+
+        $this->actingAs($clientUser)
+            ->patchJson(route('settings.tax.update'), ['tax_percent' => '18'])
+            ->assertForbidden();
+    }
+
+    public function test_admin_can_update_invoice_work_progress_and_clients_can_view_it(): void
+    {
+        $client = Client::create([
+            'company_name' => 'Progress Client',
+            'email' => 'progress-client@example.com',
+        ]);
+        $clientUser = User::factory()->create(['role' => 'user', 'email' => $client->email]);
+        $admin = User::factory()->create(['role' => 'admin']);
+        $project = Project::create([
+            'client_id' => $client->id,
+            'name' => 'Progress Project',
+        ]);
+        $milestone = ProjectMilestone::create([
+            'project_id' => $project->id,
+            'title' => 'Homepage delivery',
+            'amount' => 100,
+            'due_date' => today()->addMonth()->toDateString(),
+        ]);
+        $invoice = app(InvoiceService::class)->createInvoice(['milestone_id' => $milestone->id]);
+
+        $this->actingAs($admin)
+            ->patchJson(route('invoices.update', $invoice), ['progress_percent' => 65])
+            ->assertOk()
+            ->assertJsonPath('progress_percent', 65);
+
+        $this->actingAs($admin)
+            ->patchJson(route('invoices.update', $invoice), ['progress_percent' => 101])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('progress_percent');
+
+        $this->actingAs($clientUser)
+            ->get(route('invoices.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('invoices.data.0.progress_percent', 65)
+            );
+
+        $this->actingAs($clientUser)
+            ->patchJson(route('invoices.update', $invoice), ['progress_percent' => 80])
+            ->assertForbidden();
+
+        $this->assertDatabaseHas('invoices', [
+            'id' => $invoice->id,
+            'progress_percent' => 65,
         ]);
     }
 

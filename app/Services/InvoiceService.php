@@ -12,8 +12,9 @@ use Illuminate\Validation\ValidationException;
 
 class InvoiceService
 {
-    private const TAX_RATE = 0.12;
     private const MAX_CURRENCY_AMOUNT = 9999999999.99;
+
+    public function __construct(private TaxSettingsService $taxSettings) {}
 
     public function createInvoice(array $data): Invoice
     {
@@ -30,7 +31,7 @@ class InvoiceService
                 ]);
             }
 
-            $taxRate = self::TAX_RATE;
+            $taxRate = $this->taxSettings->currentRate();
             $subtotal = (float) $milestone->amount;
             $taxAmount = round($subtotal * $taxRate, 2);
             $totalDue = round($subtotal + $taxAmount, 2);
@@ -43,6 +44,7 @@ class InvoiceService
                 'tax_amount' => $this->formatCurrency($taxAmount),
                 'total_amount_due' => $this->formatCurrency($totalDue),
                 'status' => 'unpaid',
+                'progress_percent' => 0,
             ]);
 
             $milestone->update(['status' => 'invoiced']);
@@ -61,6 +63,9 @@ class InvoiceService
             if (isset($data['status'])) {
                 $this->assertValidStatusTransition($invoice, $data['status']);
                 $payload['status'] = $data['status'];
+            }
+            if (isset($data['progress_percent'])) {
+                $payload['progress_percent'] = (int) $data['progress_percent'];
             }
 
             $invoice->update($payload);
@@ -225,6 +230,7 @@ class InvoiceService
             'milestone_id' => [$creating ? 'required' : 'sometimes', 'integer', 'exists:project_milestones,id'],
             'tax_rate' => ['prohibited'],
             'status' => ['sometimes', 'string', 'in:unpaid,partial,paid'],
+            'progress_percent' => ['sometimes', 'integer', 'min:0', 'max:100'],
         ];
 
         $validated = Validator::make($data, $rules)->validate();

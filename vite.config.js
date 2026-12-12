@@ -22,9 +22,8 @@ export default defineConfig({
         port: 5174,
         strictPort: true,
         origin: 'http://127.0.0.1:5174',
-        // ADD THIS BLOCK:
         cors: {
-            origin: 'http://127.0.0.1:8000', 
+            origin: true,
         },
     },
 });

@@ -6,28 +6,38 @@ use App\Http\Requests\StoreInvoicePaymentRequest;
 use App\Http\Requests\StoreInvoiceRequest;
 use App\Http\Requests\UpdateInvoiceRequest;
 use App\Http\Requests\UpdateInvoicePaymentRequest;
+use App\Models\Client;
 use App\Models\Invoice;
 use App\Models\InvoicePayment;
 use App\Models\Project;
 use App\Models\ProjectMilestone;
 use App\Services\InvoiceService;
+use App\Services\TaxSettingsService;
 use Inertia\Inertia;
 
 class InvoiceController extends Controller
 {
-    public function __construct(private InvoiceService $service) {}
+    public function __construct(
+        private InvoiceService $service,
+        private TaxSettingsService $taxSettings,
+    ) {}
 
     public function index()
     {
         $filters = request()->validate([
             'status' => ['sometimes', 'nullable', 'string', 'in:all,unpaid,partial,paid'],
             'search' => ['sometimes', 'nullable', 'string', 'max:150'],
+            'client_id' => ['sometimes', 'nullable', 'integer', 'min:1', 'exists:clients,id'],
             'invoice_id' => ['sometimes', 'nullable', 'integer', 'min:1'],
             'milestone_id' => ['sometimes', 'nullable', 'integer', 'min:1'],
         ]);
 
         $user    = request()->user();
         $isAdmin = $user?->isAdmin();
+        $taxRate = $this->taxSettings->currentRate();
+        $clientIdFilter = $isAdmin && filled($filters['client_id'] ?? null)
+            ? (int) $filters['client_id']
+            : null;
 
         // For client role, scope to their own client record
         $clientRecord = ! $isAdmin
@@ -44,6 +54,12 @@ class InvoiceController extends Controller
             $invoiceQuery->whereHas('milestone.project', fn ($q) => $q->where('client_id', $clientRecord->id));
         } elseif (! $isAdmin) {
             $invoiceQuery->whereRaw('1 = 0'); // no client record — show nothing
+        }
+        if ($clientIdFilter !== null) {
+            $invoiceQuery->whereHas(
+                'milestone.project',
+                fn ($query) => $query->where('client_id', $clientIdFilter),
+            );
         }
 
         $invoiceCounts = (clone $invoiceQuery)
@@ -84,7 +100,7 @@ class InvoiceController extends Controller
         }
 
         $invoices = $invoiceQuery
-            ->select(['id', 'milestone_id', 'tax_rate', 'tax_amount', 'total_amount_due', 'status', 'created_at', 'updated_at'])
+            ->select(['id', 'milestone_id', 'tax_rate', 'tax_amount', 'total_amount_due', 'status', 'progress_percent', 'created_at', 'updated_at'])
             ->paginate(15);
 
         $invoiceRows = $invoices->getCollection()->map(function (Invoice $invoice) {
@@ -107,6 +123,7 @@ class InvoiceController extends Controller
                     'title' => $milestone->title,
                     'amount' => (float) $milestone->amount,
                     'project_name' => $milestone->project?->name,
+                    'tax_rate' => $taxRate,
                     'client_name' => $milestone->project?->client?->company_name,
                 ])
             : collect();
@@ -138,6 +155,7 @@ class InvoiceController extends Controller
             'id'                   => $p->id,
             'name'                 => $p->name,
             'description'          => $p->description,
+            'tax_rate'             => $taxRate,
             'price'                => (float) $p->price,
             'admin_counter_price'  => $p->admin_counter_price  ? (float) $p->admin_counter_price  : null,
             'client_counter_price' => $p->client_counter_price ? (float) $p->client_counter_price : null,
@@ -146,11 +164,18 @@ class InvoiceController extends Controller
             'deadline'             => $p->deadline?->toDateString(),
             'approval_status'      => $p->approval_status,
         ]);
+        $clients = $isAdmin
+            ? Client::query()
+                ->whereHas('projects.milestones.invoice')
+                ->orderBy('company_name')
+                ->get(['id', 'company_name'])
+            : collect();
 
         if (! request()->expectsJson()) {
             return Inertia::render('Invoices', [
                 'invoices'  => $invoices,
                 'proposals' => $proposals,
+                'clients' => $clients,
                 'available_milestones' => $availableMilestones,
                 'selected_milestone_id' => $selectedMilestoneId,
                 'invoice_pagination' => [
@@ -170,6 +195,7 @@ class InvoiceController extends Controller
                 'filters' => [
                     'status' => $statusFilter,
                     'search' => $search,
+                    'client_id' => $clientIdFilter,
                     'invoice_id' => ctype_digit((string) $invoiceId) ? (int) $invoiceId : null,
                 ],
             ]);
@@ -212,7 +238,11 @@ class InvoiceController extends Controller
     {
         $updated = $this->service->updateInvoice($invoice, $request->validated());
 
-        return response()->json($updated);
+        if ($request->expectsJson()) {
+            return response()->json($updated);
+        }
+
+        return back()->with('success', 'Invoice updated successfully.');
     }
 
     public function storePayment(StoreInvoicePaymentRequest $request, Invoice $invoice)

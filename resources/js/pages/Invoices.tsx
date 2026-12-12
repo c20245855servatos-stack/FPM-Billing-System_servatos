@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -17,9 +18,10 @@ type Payment = { id: number; amount_paid: string; paid_at: string; method: strin
 type Invoice = {
     id: number;
     status: 'unpaid' | 'partial' | 'paid';
+    progress_percent: number;
     total_amount_due: string;
     subtotal: number;
-    tax_rate: number;
+    tax_rate: number | string;
     tax_amount: string;
     amount_paid: number;
     balance_due: number;
@@ -38,6 +40,7 @@ type AvailableMilestone = {
     id: number;
     title: string;
     amount: number;
+    tax_rate: number;
     project_name: string;
     client_name: string | null;
 };
@@ -51,12 +54,15 @@ type InvoicePagination = {
     to: number | null;
 };
 
+type InvoiceClient = { id: number; company_name: string };
+
 type InvoiceStatusFilter = 'all' | 'unpaid' | 'partial' | 'paid';
 
 type Proposal = {
     id: number;
     name: string;
     description: string | null;
+    tax_rate: number;
     price: number;
     admin_counter_price: number | null;
     client_counter_price: number | null;
@@ -69,14 +75,76 @@ type Proposal = {
 type Props = {
     invoices: { data: Invoice[] };
     proposals: Proposal[];
+    clients: InvoiceClient[];
     available_milestones: AvailableMilestone[];
     selected_milestone_id: number | null;
     invoice_pagination: InvoicePagination;
     invoice_counts: Record<InvoiceStatusFilter, number>;
-    filters: { status: InvoiceStatusFilter; search: string; invoice_id: number | null };
+    filters: { status: InvoiceStatusFilter; search: string; client_id: number | null; invoice_id: number | null };
 };
 
 const currency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'PHP' });
+
+function WorkProgress({ invoice, isAdmin }: { invoice: Invoice; isAdmin: boolean }) {
+    const form = useForm({ progress_percent: String(invoice.progress_percent) });
+
+    return (
+        <section className="mt-4 rounded-lg border p-4" aria-label={`Work progress for invoice ${invoice.id}`}>
+            <div className="flex items-center justify-between gap-3">
+                <p className="text-sm font-medium">Milestone work progress</p>
+                <p className="text-sm font-semibold">{invoice.progress_percent}%</p>
+            </div>
+            <div
+                className="mt-2 h-2 overflow-hidden rounded-full bg-muted"
+                role="progressbar"
+                aria-label={`Milestone work progress: ${invoice.progress_percent}%`}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={invoice.progress_percent}
+            >
+                <div
+                    className="h-full rounded-full bg-secondary transition-[width]"
+                    style={{ width: `${invoice.progress_percent}%` }}
+                />
+            </div>
+            {isAdmin && (
+                <form
+                    className="mt-3 flex flex-wrap items-end gap-2"
+                    onSubmit={event => {
+                        event.preventDefault();
+                        form.patch(`/invoices/${invoice.id}`, { preserveScroll: true });
+                    }}
+                >
+                    <div className="space-y-1">
+                        <Label htmlFor={`progress-${invoice.id}`} className="text-xs text-muted-foreground">
+                            Update completion
+                        </Label>
+                        <div className="flex items-center gap-2">
+                            <Input
+                                id={`progress-${invoice.id}`}
+                                type="number"
+                                min={0}
+                                max={100}
+                                step={1}
+                                value={form.data.progress_percent}
+                                onChange={event => form.setData('progress_percent', event.target.value)}
+                                aria-invalid={Boolean(form.errors.progress_percent)}
+                                className="h-9 w-24"
+                            />
+                            <span className="text-sm text-muted-foreground">%</span>
+                        </div>
+                        {form.errors.progress_percent && (
+                            <p className="text-sm text-destructive">{form.errors.progress_percent}</p>
+                        )}
+                    </div>
+                    <Button type="submit" size="sm" variant="outline" disabled={form.processing}>
+                        {form.processing ? 'Saving…' : 'Save progress'}
+                    </Button>
+                </form>
+            )}
+        </section>
+    );
+}
 
 function limitToTwoDecimals(value: string): string {
     const cleaned = value.replace(/[^\d.]/g, '');
@@ -190,8 +258,7 @@ function NegotiationHistory({ proposal }: { proposal: Proposal }) {
 // ─── Admin proposal card ──────────────────────────────────────────────────────
 
 /** Tax preview shown inside the Accept confirmation dialog */
-function TaxPreview({ price }: { price: number }) {
-    const taxRate = 0.12;
+function TaxPreview({ price, taxRate }: { price: number; taxRate: number }) {
     const tax   = Math.round(price * taxRate * 100) / 100;
     const total = Math.round((price + tax) * 100) / 100;
     return (
@@ -201,7 +268,7 @@ function TaxPreview({ price }: { price: number }) {
                 <span>Agreed price</span><span>{currency.format(price)}</span>
             </div>
             <div className="flex justify-between text-muted-foreground">
-                <span>Tax ({(taxRate * 100).toFixed(0)}%)</span>
+                <span>Tax ({(taxRate * 100).toFixed(2)}%)</span>
                 <span>{currency.format(tax)}</span>
             </div>
             <div className="flex justify-between font-semibold border-t pt-1.5 text-foreground">
@@ -213,10 +280,10 @@ function TaxPreview({ price }: { price: number }) {
 
 /** Confirmation dialog shown before admin accepts — displays agreed price + tax */
 function AcceptDialog({
-    open, onClose, onConfirm, processing, price,
+    open, onClose, onConfirm, processing, price, taxRate,
 }: {
     open: boolean; onClose: () => void; onConfirm: () => void;
-    processing: boolean; price: number;
+    processing: boolean; price: number; taxRate: number;
 }) {
     return (
         <Dialog open={open} onOpenChange={o => { if (!o) onClose(); }}>
@@ -227,7 +294,7 @@ function AcceptDialog({
                         Review the agreed price and tax before accepting. The project will become active immediately.
                     </DialogDescription>
                 </DialogHeader>
-                <TaxPreview price={price} />
+                <TaxPreview price={price} taxRate={taxRate} />
                 <div className="flex gap-2 mt-2">
                     <Button type="button" variant="outline" className="flex-1" onClick={onClose}>Cancel</Button>
                     <Button className="flex-1" disabled={processing} onClick={onConfirm}>
@@ -302,7 +369,7 @@ function AdminProposalCard({ proposal }: { proposal: Proposal }) {
             <NegotiationHistory proposal={proposal} />
 
             {/* ── Tax preview — always visible ── */}
-            <TaxPreview price={latestPrice} />
+            <TaxPreview price={latestPrice} taxRate={proposal.tax_rate} />
 
             {proposal.approval_status !== 'rejected' && (
                 <div className="mt-4 flex flex-wrap gap-2 border-t pt-3">
@@ -365,6 +432,7 @@ function AdminProposalCard({ proposal }: { proposal: Proposal }) {
                 }}
                 processing={busy}
                 price={acceptPrice}
+                taxRate={proposal.tax_rate}
             />
         </div>
     );
@@ -433,7 +501,7 @@ function ClientProposalCard({ proposal }: { proposal: Proposal }) {
             <NegotiationHistory proposal={proposal} />
 
             {/* ── Tax preview — always visible ── */}
-            <TaxPreview price={latestAdminPrice ?? proposal.price} />
+            <TaxPreview price={latestAdminPrice ?? proposal.price} taxRate={proposal.tax_rate} />
 
             {/* Admin countered — client's turn */}
             {adminHasTheBall && (
@@ -489,6 +557,7 @@ function ClientProposalCard({ proposal }: { proposal: Proposal }) {
 export default function Invoices({
     invoices,
     proposals,
+    clients,
     available_milestones,
     selected_milestone_id,
     invoice_pagination,
@@ -544,7 +613,7 @@ export default function Invoices({
     );
 
     const createTaxAmount = selectedMilestone
-        ? Math.round(selectedMilestone.amount * 0.12 * 100) / 100
+        ? Math.round(selectedMilestone.amount * selectedMilestone.tax_rate * 100) / 100
         : 0;
 
     const goToInvoices = (
@@ -552,11 +621,13 @@ export default function Invoices({
         status = filters.status,
         search = searchValue,
         invoiceId: number | null = filters.invoice_id,
+        clientId: number | null = filters.client_id,
     ) => {
         router.get('/invoices', {
             page,
             status,
             search: search || undefined,
+            client_id: clientId ?? undefined,
             invoice_id: invoiceId ?? undefined,
         }, {
             preserveScroll: true,
@@ -571,9 +642,9 @@ export default function Invoices({
     return (
         <AppLayout breadcrumbs={[{ title: 'Invoices', href: '/invoices' }]}>
             <Head title="Invoices" />
-            <div className="flex flex-1 flex-col gap-6 bg-background p-4 md:p-6">
+            <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 bg-background p-4 md:p-8">
                 <div>
-                    <h1 className="text-2xl font-semibold tracking-tight">Invoices</h1>
+                    <h1 className="text-3xl font-semibold tracking-tight">Invoices</h1>
                     <p className="mt-1 text-sm text-muted-foreground">
                         {isAdmin ? 'Negotiate project proposals and manage billing invoices.' : 'Your project proposals and billing invoices.'}
                     </p>
@@ -610,7 +681,7 @@ export default function Invoices({
                         <div>
                             <CardTitle>Billing invoices</CardTitle>
                             <p className="mt-1 text-sm text-muted-foreground">
-                                {invoice_pagination.total} {filters.status !== 'all' || filters.search || filters.invoice_id ? 'matching ' : ''}
+                                {invoice_pagination.total} {filters.status !== 'all' || filters.search || filters.client_id || filters.invoice_id ? 'matching ' : ''}
                                 invoice{invoice_pagination.total === 1 ? '' : 's'} · newest first
                             </p>
                         </div>
@@ -641,29 +712,53 @@ export default function Invoices({
                                     Search
                                 </Button>
                             </form>
-                            <div className="flex flex-wrap gap-2" aria-label="Filter invoices by status">
-                                {([
-                                    ['all', 'All'],
-                                    ['unpaid', 'Unpaid'],
-                                    ['partial', 'Partially paid'],
-                                    ['paid', 'Paid'],
-                                ] as const).map(([status, label]) => (
-                                    <Button
-                                        key={status}
-                                        type="button"
-                                        size="sm"
-                                        variant={filters.status === status ? 'default' : 'outline'}
-                                        onClick={() => goToInvoices(1, status, searchValue, null)}
+                            <div className="flex flex-wrap items-center gap-2">
+                                {isAdmin && (
+                                    <Select
+                                        value={filters.client_id?.toString() ?? 'all'}
+                                        onValueChange={value => goToInvoices(
+                                            1,
+                                            filters.status,
+                                            searchValue,
+                                            null,
+                                            value === 'all' ? null : Number(value),
+                                        )}
                                     >
-                                        {label} <span className="ml-1 opacity-75">{invoice_counts[status]}</span>
-                                    </Button>
-                                ))}
+                                        <SelectTrigger aria-label="Filter invoices by client" className="w-full sm:w-48">
+                                            <SelectValue placeholder="All clients" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="all">All clients</SelectItem>
+                                        {clients.map(client => (
+                                                <SelectItem key={client.id} value={String(client.id)}>{client.company_name}</SelectItem>
+                                        ))}
+                                        </SelectContent>
+                                    </Select>
+                                )}
+                                <div className="flex flex-wrap gap-2" aria-label="Filter invoices by status">
+                                    {([
+                                        ['all', 'All'],
+                                        ['unpaid', 'Unpaid'],
+                                        ['partial', 'Partially paid'],
+                                        ['paid', 'Paid'],
+                                    ] as const).map(([status, label]) => (
+                                        <Button
+                                            key={status}
+                                            type="button"
+                                            size="sm"
+                                            variant={filters.status === status ? 'default' : 'outline'}
+                                            onClick={() => goToInvoices(1, status, searchValue, null)}
+                                        >
+                                            {label} <span className="ml-1 opacity-75">{invoice_counts[status]}</span>
+                                        </Button>
+                                    ))}
+                                </div>
                             </div>
                         </div>
                         {filters.invoice_id && (
                             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-secondary/30 bg-secondary/10 px-3 py-2 text-sm text-secondary">
                                 <span>Showing invoice #{filters.invoice_id} linked to its project milestone.</span>
-                                <Button type="button" size="sm" variant="outline" onClick={() => goToInvoices(1, 'all', '', null)}>
+                                <Button type="button" size="sm" variant="outline" onClick={() => goToInvoices(1, 'all', '', null, null)}>
                                     Show all invoices
                                 </Button>
                             </div>
@@ -703,7 +798,7 @@ export default function Invoices({
                                             <span>Subtotal</span><span>{currency.format(invoice.subtotal)}</span>
                                         </div>
                                         <div className="flex justify-between text-muted-foreground">
-                                            <span>Tax (12%)</span>
+                                            <span>Tax ({(Number(invoice.tax_rate) * 100).toFixed(2)}%)</span>
                                             <span>{currency.format(Number(invoice.tax_amount))}</span>
                                         </div>
                                         <div className="flex justify-between border-t pt-2 font-semibold">
@@ -722,6 +817,8 @@ export default function Invoices({
                                         </div>
                                     </div>
                                 </div>
+
+                                <WorkProgress invoice={invoice} isAdmin={isAdmin} />
 
                                 {isAdmin && invoice.balance_due > 0 && (
                                     <div className="mt-4">
@@ -798,7 +895,7 @@ export default function Invoices({
                         <DialogContent className="sm:max-w-md">
                             <DialogHeader>
                                 <DialogTitle>Create invoice</DialogTitle>
-                                <DialogDescription>Select an uninvoiced milestone. Invoice tax is fixed at 12%.</DialogDescription>
+                                <DialogDescription>Select an uninvoiced milestone. The global tax rate will be applied.</DialogDescription>
                             </DialogHeader>
                             <form
                                 className="space-y-4"
@@ -817,7 +914,6 @@ export default function Invoices({
                                         className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                                         value={createForm.data.milestone_id}
                                         onChange={e => {
-                                            const milestone = available_milestones.find(m => m.id === Number(e.target.value));
                                             createForm.setData({
                                                 milestone_id: e.target.value,
                                             });
@@ -838,7 +934,8 @@ export default function Invoices({
                                             <span>Subtotal</span><span>{currency.format(selectedMilestone.amount)}</span>
                                         </div>
                                         <div className="flex justify-between text-muted-foreground">
-                                            <span>Tax (12%)</span><span>{currency.format(createTaxAmount)}</span>
+                                            <span>Tax ({(selectedMilestone.tax_rate * 100).toFixed(2)}%)</span>
+                                            <span>{currency.format(createTaxAmount)}</span>
                                         </div>
                                         <div className="flex justify-between border-t pt-1.5 font-semibold">
                                             <span>Total amount due</span>

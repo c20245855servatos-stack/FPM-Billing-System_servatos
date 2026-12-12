@@ -28,7 +28,7 @@ class StoreInvoiceRequest extends FormRequest
         return [
             'milestone_id.required' => 'An invoice must reference a milestone.',
             'milestone_id.exists'   => 'The referenced milestone does not exist.',
-            'tax_rate.prohibited'   => 'Invoice tax is fixed at 12%.',
+            'tax_rate.prohibited'   => 'Invoice tax is determined by the global setting and cannot be supplied directly.',
         ];
     }
 }

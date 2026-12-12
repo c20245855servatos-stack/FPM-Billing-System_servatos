@@ -11,6 +11,7 @@ use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\ClientController;
 use App\Http\Controllers\ProjectMilestoneController;
 use App\Http\Controllers\InvoiceController;
+use App\Services\TaxSettingsService;
 
 Route::get('/', function () {
     return Inertia::render('welcome');
@@ -21,6 +22,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('dashboard', function () {
         $user    = request()->user();
         $isAdmin = $user?->isAdmin();
+        $taxRate = app(TaxSettingsService::class)->currentRate();
 
         if ($isAdmin) {
             // ── Admin: business overview ──────────────────────────────────
@@ -33,8 +35,7 @@ Route::middleware(['auth'])->group(function () {
             $unbilledMilestones = ProjectMilestone::whereDoesntHave('invoice')
                 ->with('project')
                 ->get();
-            $milestoneTotal = static function (ProjectMilestone $milestone): float {
-                $taxRate = 0.12;
+            $milestoneTotal = static function (ProjectMilestone $milestone) use ($taxRate): float {
                 $amount = (float) $milestone->amount;
 
                 return round($amount + $amount * $taxRate, 2);
@@ -128,7 +129,6 @@ Route::middleware(['auth'])->group(function () {
         $totalDue = 0;
         $totalPaid = 0;
         foreach ($projects as $project) {
-            $taxRate = 0.12;
             foreach ($project->milestones as $milestone) {
                 $invoice = $milestone->invoice;
                 if ($invoice) {

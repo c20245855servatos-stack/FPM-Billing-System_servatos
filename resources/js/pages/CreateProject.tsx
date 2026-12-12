@@ -1,11 +1,14 @@
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import * as React from 'react';
-import { ArrowLeft, ArrowRight, Check, FolderKanban, Sparkles } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, FolderKanban, Search, Sparkles } from 'lucide-react';
 import AppLogoIcon from '@/components/app-logo-icon';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { serviceIdeaCategories, type ServiceIdea } from '@/data/service-ideas';
 import { type SharedData } from '@/types';
 
 type Client = {
@@ -15,6 +18,7 @@ type Client = {
 
 type ProjectForm = {
     name: string;
+    description: string;
     price: string;
     deadline: string;
 };
@@ -33,21 +37,47 @@ const deadlineMaximum = (() => {
     return dateInputValue(date);
 })();
 
+const serviceIdeas = serviceIdeaCategories.flatMap((category) => category.ideas);
+
 export default function CreateProject({ clients }: { clients: Client[] }) {
     const { data, setData, post, processing, errors } = useForm<ProjectForm>({
         name: '',
+        description: '',
         price: '',
         deadline: '',
     });
+    const [selectedIdea, setSelectedIdea] = React.useState<ServiceIdea | null>(null);
+    const [ideasOpen, setIdeasOpen] = React.useState(false);
+    const [ideaSearch, setIdeaSearch] = React.useState('');
     const { flash } = usePage<SharedData & { flash: { success?: string } }>().props;
+    const normalizedIdeaSearch = ideaSearch.trim().toLocaleLowerCase();
+    const visibleIdeaCategories = serviceIdeaCategories
+        .map((category) => ({
+            ...category,
+            ideas: category.ideas.filter((idea) =>
+                `${idea.name} ${category.label} ${idea.priceLabel}`.toLocaleLowerCase().includes(normalizedIdeaSearch),
+            ),
+        }))
+        .filter((category) => category.ideas.length > 0);
+
+    const chooseIdea = (idea: ServiceIdea) => {
+        setSelectedIdea(idea);
+        setData('name', idea.name);
+        setData('price', idea.suggestedAmount === undefined ? '' : String(idea.suggestedAmount));
+        setIdeaSearch('');
+        setIdeasOpen(false);
+    };
 
     const submit = (event: React.FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         post('/projects', {
             onSuccess: () => {
                 setData('name', '');
+                setData('description', '');
                 setData('price', '');
                 setData('deadline', '');
+                setSelectedIdea(null);
+                setIdeaSearch('');
             },
         });
     };
@@ -66,7 +96,7 @@ export default function CreateProject({ clients }: { clients: Client[] }) {
                     </div>
                 </header>
 
-                <div className="mx-auto grid max-w-6xl gap-10 px-5 py-10 sm:px-8 sm:py-14 lg:grid-cols-[minmax(0,1fr)_minmax(420px,0.9fr)] lg:items-center lg:gap-16 lg:py-20">
+                <div className="mx-auto grid max-w-6xl gap-10 px-5 py-10 sm:px-8 sm:py-14 lg:grid-cols-[minmax(0,1fr)_minmax(420px,0.9fr)] lg:items-start lg:gap-16 lg:py-20">
                     <section className="max-w-xl">
                         <Link
                             href="/dashboard"
@@ -126,6 +156,112 @@ export default function CreateProject({ clients }: { clients: Client[] }) {
                             )}
                             <form onSubmit={submit} className="space-y-6">
                                 <div className="space-y-2">
+                                    <Label htmlFor="service-idea">Need an idea?</Label>
+                                    <Button
+                                        id="service-idea"
+                                        type="button"
+                                        variant="outline"
+                                        aria-haspopup="dialog"
+                                        className="h-11 w-full justify-between font-normal"
+                                        onClick={() => setIdeasOpen(true)}
+                                    >
+                                        <span className="truncate text-left">
+                                            {selectedIdea
+                                                ? `${selectedIdea.name} — ${selectedIdea.priceLabel}`
+                                                : 'Search project and service ideas'}
+                                        </span>
+                                        <Search className="ml-2 size-4 shrink-0 text-muted-foreground" />
+                                    </Button>
+                                    <Dialog
+                                        open={ideasOpen}
+                                        onOpenChange={(open) => {
+                                            setIdeasOpen(open);
+                                            if (open) setIdeaSearch('');
+                                        }}
+                                    >
+                                        <DialogContent className="max-w-2xl gap-0 overflow-hidden p-0">
+                                            <DialogHeader className="border-b px-6 py-5 pr-12">
+                                                <DialogTitle>Choose a project idea</DialogTitle>
+                                                <DialogDescription>
+                                                    Search the catalog or browse by category. Prices are examples, not fixed quotes.
+                                                </DialogDescription>
+                                            </DialogHeader>
+                                            <div className="border-b px-6 py-4">
+                                                <div className="relative">
+                                                    <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                                                    <Input
+                                                        autoFocus
+                                                        value={ideaSearch}
+                                                        onChange={(event) => setIdeaSearch(event.target.value)}
+                                                        placeholder={`Search ${serviceIdeas.length} ideas by name, category, or price`}
+                                                        className="pl-9"
+                                                        aria-label="Search project ideas"
+                                                    />
+                                                </div>
+                                            </div>
+                                            <div className="max-h-[55vh] overflow-y-auto px-4 py-3">
+                                                {visibleIdeaCategories.length === 0 ? (
+                                                    <p className="px-2 py-10 text-center text-sm text-muted-foreground">
+                                                        No ideas match that search. Try another word or describe your own project.
+                                                    </p>
+                                                ) : (
+                                                    visibleIdeaCategories.map((category) => (
+                                                        <section key={category.label} className="mb-4 last:mb-0">
+                                                            <h3 className="sticky top-0 z-10 bg-background px-2 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                                                                {category.label}
+                                                            </h3>
+                                                            <div className="space-y-1">
+                                                                {category.ideas.map((idea) => (
+                                                                    <button
+                                                                        key={idea.id}
+                                                                        type="button"
+                                                                        aria-pressed={selectedIdea?.id === idea.id}
+                                                                        onClick={() => chooseIdea(idea)}
+                                                                        className="flex w-full items-center justify-between gap-4 rounded-md px-3 py-2.5 text-left text-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                                                    >
+                                                                        <span className="min-w-0">
+                                                                            <span className="block font-medium">{idea.name}</span>
+                                                                            <span className="mt-0.5 block text-xs text-muted-foreground">
+                                                                                {idea.priceLabel}
+                                                                            </span>
+                                                                        </span>
+                                                                        {selectedIdea?.id === idea.id && (
+                                                                            <Check className="size-4 shrink-0 text-primary" aria-hidden="true" />
+                                                                        )}
+                                                                    </button>
+                                                                ))}
+                                                            </div>
+                                                        </section>
+                                                    ))
+                                                )}
+                                            </div>
+                                        </DialogContent>
+                                    </Dialog>
+                                    <p className="text-xs text-muted-foreground">
+                                        Pick a starting point or leave it blank to describe something different.
+                                    </p>
+                                    {selectedIdea && (
+                                        <div className="flex items-start justify-between gap-3 rounded-md bg-muted/50 px-3 py-2">
+                                            <p className="text-xs text-muted-foreground">
+                                                {selectedIdea.suggestedAmount !== undefined
+                                                    ? `Suggested starting price: ${selectedIdea.priceLabel}. You can change the name and price before submitting.`
+                                                    : `${selectedIdea.priceLabel} is a recurring or hourly example; enter a one-time project price below if needed.`}
+                                                {' '}Final scope and pricing will be agreed with the administrator.
+                                            </p>
+                                            <Button
+                                                type="button"
+                                                variant="ghost"
+                                                size="sm"
+                                                className="h-7 shrink-0 px-2"
+                                                onClick={() => setSelectedIdea(null)}
+                                            >
+                                                Clear idea
+                                            </Button>
+                                        </div>
+                                    )}
+                                </div>
+
+                                <div className="space-y-2">
                                     <Label htmlFor="name">Project name</Label>
                                     <Input
                                         id="name"
@@ -143,6 +279,29 @@ export default function CreateProject({ clients }: { clients: Client[] }) {
                                         </p>
                                     ) : (
                                         <p id="name-help" className="text-xs text-muted-foreground">Use at least 2 characters.</p>
+                                    )}
+                                </div>
+
+                                <div className="space-y-2">
+                                    <Label htmlFor="description">Project description</Label>
+                                    <Textarea
+                                        id="description"
+                                        value={data.description}
+                                        onChange={(event) => setData('description', event.target.value)}
+                                        placeholder="Describe the project scope, goals, or deliverables."
+                                        maxLength={1000}
+                                        rows={4}
+                                        aria-invalid={Boolean(errors.description)}
+                                        aria-describedby={errors.description ? 'description-error' : 'description-help'}
+                                    />
+                                    {errors.description ? (
+                                        <p id="description-error" className="text-sm font-medium text-destructive">
+                                            {errors.description}
+                                        </p>
+                                    ) : (
+                                        <p id="description-help" className="text-xs text-muted-foreground">
+                                            Optional. Add details the client should know, up to 1000 characters.
+                                        </p>
                                     )}
                                 </div>
 
@@ -207,9 +366,6 @@ export default function CreateProject({ clients }: { clients: Client[] }) {
                                     />
                                     {errors.deadline && (
                                         <p className="text-sm font-medium text-destructive">{errors.deadline}</p>
-                                    )}
-                                    {!errors.deadline && (
-                                        <p className="text-xs text-muted-foreground"></p>
                                     )}
                                 </div>
 

@@ -54,11 +54,11 @@ function AdminDashboard({ summary, revenueReport, recentInvoices, recentProjects
     ];
 
     return (
-        <div className="flex flex-1 flex-col gap-6 bg-background p-4 md:p-6">
+        <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 bg-background p-4 md:p-8">
 
             {/* Header */}
             <div>
-                <h1 className="text-2xl font-semibold tracking-tight">Billing overview</h1>
+                <h1 className="text-3xl font-semibold tracking-tight">Billing overview</h1>
                 <p className="mt-1 text-sm text-muted-foreground">Your freelance business at a glance.</p>
             </div>
 
@@ -66,13 +66,15 @@ function AdminDashboard({ summary, revenueReport, recentInvoices, recentProjects
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 {cards.map(({ label, value, icon: Icon, href }) => {
                     const card = (
-                        <Card className={`h-full ${href || label === 'Paid revenue' ? 'cursor-pointer transition-colors hover:bg-muted/40' : ''}`}>
+                        <Card className={`h-full transition-all ${href || label === 'Paid revenue' ? 'cursor-pointer hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-md' : ''}`}>
                             <CardHeader className="flex flex-row items-center justify-between pb-2">
                                 <CardTitle className="text-sm font-medium text-muted-foreground">{label}</CardTitle>
-                                <Icon className="size-4 text-muted-foreground" />
+                                <span className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                                    <Icon className="size-4" />
+                                </span>
                             </CardHeader>
                             <CardContent>
-                                <div className="text-2xl font-semibold">{value}</div>
+                                <div className="text-2xl font-semibold tracking-tight tabular-nums">{value}</div>
                             </CardContent>
                         </Card>
                     );
@@ -224,12 +226,12 @@ function ClientDashboard({ summary, recentInvoices, recentProjects }: Omit<Clien
     ];
 
     return (
-        <div className="flex flex-1 flex-col gap-6 bg-background p-4 md:p-6">
+        <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 bg-background p-4 md:p-8">
 
             {/* Header */}
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                    <h1 className="text-2xl font-semibold tracking-tight">My billing overview</h1>
+                    <h1 className="text-3xl font-semibold tracking-tight">My billing overview</h1>
                     <p className="mt-1 text-sm text-muted-foreground">Track your projects, invoices, and payments.</p>
                 </div>
                 <Button asChild>
@@ -243,13 +245,15 @@ function ClientDashboard({ summary, recentInvoices, recentProjects }: Omit<Clien
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 {cards.map(({ label, value, icon: Icon, href }) => {
                     const card = (
-                        <Card className={`h-full ${href ? 'transition-colors hover:bg-muted/40 cursor-pointer' : ''}`}>
+                        <Card className={`h-full transition-all ${href ? 'cursor-pointer hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-md' : ''}`}>
                             <CardHeader className="flex flex-row items-center justify-between pb-2">
                                 <CardTitle className="text-sm font-medium text-muted-foreground">{label}</CardTitle>
-                                <Icon className="size-4 text-muted-foreground" />
+                                <span className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                                    <Icon className="size-4" />
+                                </span>
                             </CardHeader>
                             <CardContent>
-                                <div className="text-2xl font-semibold">{value}</div>
+                                <div className="text-2xl font-semibold tracking-tight tabular-nums">{value}</div>
                             </CardContent>
                         </Card>
                     );

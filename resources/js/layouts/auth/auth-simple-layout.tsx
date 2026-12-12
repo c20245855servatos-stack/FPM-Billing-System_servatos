@@ -12,7 +12,7 @@ interface AuthLayoutProps {
 export default function AuthSimpleLayout({ children, title, description }: AuthLayoutProps) {
     return (
         <div className="flex min-h-svh flex-col items-center justify-center bg-background p-6 md:p-10">
-            <Card className="w-full max-w-md border-border shadow-xl shadow-[#1C2541]/5">
+            <Card className="w-full max-w-md shadow-lg shadow-foreground/5">
                 <CardHeader className="items-center text-center">
                     <Link href={route('home')} className="mb-3 flex flex-col items-center gap-2 font-medium">
                         <AppLogoIcon className="size-12" />

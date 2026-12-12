@@ -9,12 +9,13 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Invoice extends Model
 {
-    protected $fillable = ['milestone_id', 'tax_rate', 'tax_amount', 'total_amount_due', 'status'];
+    protected $fillable = ['milestone_id', 'tax_rate', 'tax_amount', 'total_amount_due', 'status', 'progress_percent'];
 
     protected $casts = [
         'tax_rate' => 'decimal:4',
         'tax_amount' => 'decimal:2',
         'total_amount_due' => 'decimal:2',
+        'progress_percent' => 'integer',
     ];
 
     protected function formattedTaxAmount(): Attribute

@@ -6,15 +6,21 @@ use App\Http\Requests\StoreClientRequest;
 use App\Http\Requests\UpdateClientRequest;
 use App\Models\Client;
 use App\Services\ClientService;
+use App\Services\TaxSettingsService;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 
 class ClientController extends Controller
 {
-    public function __construct(private ClientService $service) {}
+    public function __construct(
+        private ClientService $service,
+        private TaxSettingsService $taxSettings,
+    ) {}
 
     public function index(Request $request)
     {
+        $taxRate = $this->taxSettings->currentRate();
+
         if ($request->expectsJson()) {
             return response()->json(
                 Client::withCount('projects')->latest()->paginate(15)
@@ -23,7 +29,7 @@ class ClientController extends Controller
 
         return Inertia::render('Clients', [
             'clients' => Client::with([
-                    'projects:id,client_id,name,price,default_tax_rate,approval_status,archived_at',
+                    'projects:id,client_id,name,price,approval_status,archived_at',
                     'projects.milestones:id,project_id,title,amount,status',
                     'projects.milestones.invoice:id,milestone_id,tax_rate,tax_amount,total_amount_due,status',
                     'projects.milestones.invoice.payments:id,invoice_id,amount_paid',
@@ -36,7 +42,7 @@ class ClientController extends Controller
                     'company_name'   => $client->company_name,
                     'email'          => $client->email,
                     'projects_count' => $client->projects_count,
-                    'billing'        => $this->clientBilling($client),
+                    'billing'        => $this->clientBilling($client, $taxRate),
                 ]),
         ]);
     }
@@ -64,7 +70,7 @@ class ClientController extends Controller
         return response()->json($updated);
     }
 
-    private function clientBilling(Client $client): array
+    private function clientBilling(Client $client, float $taxRate): array
     {
         $subtotal = 0.0;
         $tax      = 0.0;
@@ -72,8 +78,6 @@ class ClientController extends Controller
         $paid     = 0.0;
 
         foreach ($client->projects as $project) {
-            $taxRate = 0.12;
-
             foreach ($project->milestones as $milestone) {
                 $amount  = (float) $milestone->amount;
                 $invoice = $milestone->invoice;
@@ -83,7 +87,7 @@ class ClientController extends Controller
                     $invoiceTotal = (float) $invoice->total_amount_due;
                     $amountPaid   = (float) $invoice->payments->sum('amount_paid');
                 } else {
-                    // Estimate using project default tax rate
+                    // Estimate using the current global tax rate
                     $invoiceTax   = round($amount * $taxRate, 2);
                     $invoiceTotal = round($amount + $invoiceTax, 2);
                     $amountPaid   = 0.0;

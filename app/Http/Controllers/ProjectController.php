@@ -12,14 +12,18 @@ use App\Models\Client;
 use App\Models\Project;
 use App\Models\ProjectMilestone;
 use App\Services\ProjectService;
+use App\Services\TaxSettingsService;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 
 class ProjectController extends Controller
 {
-    public function __construct(private ProjectService $service) {}
+    public function __construct(
+        private ProjectService $service,
+        private TaxSettingsService $taxSettings,
+    ) {}
 
-    private function mapProject(Project $project): array
+    private function mapProject(Project $project, float $taxRate): array
     {
         return [
             'id'                   => $project->id,
@@ -27,7 +31,7 @@ class ProjectController extends Controller
             'description'          => $project->description,
             'deadline'             => $project->deadline?->toDateString(),
             'price'                => (float) $project->price,
-            'default_tax_rate'     => 0.12,
+            'tax_rate'             => $taxRate,
             'approved_at'          => $project->approved_at?->toIso8601String(),
             'cancel_until'         => $project->approved_at?->copy()->addDays(7)->toIso8601String(),
             'can_cancel'           => $this->canClientCancel($project),
@@ -44,7 +48,7 @@ class ProjectController extends Controller
                 'amount'         => (float) $milestone->amount,
                 'status'         => $milestone->status,
                 'invoice_id'     => $milestone->invoice?->id,
-                'tax_rate'       => $milestone->invoice ? 0.12 : null,
+                'tax_rate'       => $milestone->invoice ? (float) $milestone->invoice->tax_rate : null,
                 'tax_amount'     => $milestone->invoice ? (float) $milestone->invoice->tax_amount : null,
                 'total_due'      => $milestone->invoice ? (float) $milestone->invoice->total_amount_due : null,
                 'invoice_status' => $milestone->invoice?->status,
@@ -58,19 +62,26 @@ class ProjectController extends Controller
     // 1. index — paginated, with optional ?show=archived toggle
     public function index()
     {
+        $taxRate = $this->taxSettings->currentRate();
+
         if (request()->expectsJson()) {
-            return response()->json(
-                Project::query()
-                    ->select([
-                        'id', 'client_id', 'name', 'description', 'deadline', 'price',
-                        'default_tax_rate', 'admin_counter_price', 'client_counter_price',
-                        'last_counter_by', 'approval_status', 'archived_at',
-                    ])
-                    ->with('client:id,company_name')
-                    ->active()
-                    ->latest()
-                    ->paginate(10)
-            );
+            $projects = Project::query()
+                ->select([
+                    'id', 'client_id', 'name', 'description', 'deadline', 'price',
+                    'admin_counter_price', 'client_counter_price',
+                    'last_counter_by', 'approval_status', 'archived_at',
+                ])
+                ->with('client:id,company_name')
+                ->active()
+                ->latest()
+                ->paginate(10);
+
+            $projects->getCollection()->each(function (Project $project) use ($taxRate): void {
+                $project->setAttribute('tax_rate', $taxRate);
+                $project->setAttribute('default_tax_rate', $taxRate);
+            });
+
+            return response()->json($projects);
         }
 
         $showArchived = request()->boolean('show_archived');
@@ -86,7 +97,7 @@ class ProjectController extends Controller
         $paginator = $query->paginate(10)->withQueryString();
 
         return Inertia::render('Projects', [
-            'projects'      => $paginator->getCollection()->map(fn (Project $p) => $this->mapProject($p)),
+            'projects'      => $paginator->getCollection()->map(fn (Project $p) => $this->mapProject($p, $taxRate)),
             'show_archived' => $showArchived,
             'pagination'    => [
                 'current_page' => $paginator->currentPage(),
@@ -129,6 +140,7 @@ class ProjectController extends Controller
         $user   = request()->user();
         $client = Client::where('email', $user->email)->first();
 
+        $taxRate = $this->taxSettings->currentRate();
         $projects = $client
             ? $client->projects()
                 ->with(['milestones' => fn ($q) => $q->with('invoice.payments')->orderBy('id')])
@@ -136,7 +148,7 @@ class ProjectController extends Controller
                 ->active()
                 ->latest()
                 ->get()
-                ->map(fn (Project $project) => $this->mapProject($project))
+                ->map(fn (Project $project) => $this->mapProject($project, $taxRate))
             : collect();
 
         // Also pass pending/countered proposals so client can see/act on them
@@ -152,7 +164,7 @@ class ProjectController extends Controller
                     'description'          => $p->description,
                     'deadline'             => $p->deadline?->toDateString(),
                     'price'                => (float) $p->price,
-                    'default_tax_rate'     => 0.12,
+                    'tax_rate'             => $taxRate,
                     'approved_at'          => $p->approved_at?->toIso8601String(),
                     'cancel_until'         => $p->approved_at?->copy()->addDays(7)->toIso8601String(),
                     'can_cancel'           => $this->canClientCancel($p),

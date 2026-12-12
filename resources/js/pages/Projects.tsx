@@ -31,7 +31,7 @@ type Project = {
     name: string;
     deadline?: string | null;
     price: number;
-    default_tax_rate: number;
+    tax_rate: number;
     milestones_count: number;
     milestones: Milestone[];
     client?: string;
@@ -546,7 +546,7 @@ function AdminCard({ project, taxRate, subtotal, totalTax, totalDue, totalPaid, 
                                     <span>{currency.format(subtotal)}</span>
                                 </div>
                                 <div className="flex justify-between text-muted-foreground">
-                                    <span>Tax ({(taxRate * 100).toFixed(0)}%)</span>
+                                    <span>Tax ({(taxRate * 100).toFixed(2)}%)</span>
                                     <span>{currency.format(totalTax)}</span>
                                 </div>
                                 <div className="flex justify-between font-semibold border-t pt-2 mt-1">
@@ -583,12 +583,12 @@ export default function Projects({ projects, pagination, show_archived = false }
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Projects" />
-            <div className="flex flex-1 flex-col gap-6 bg-background p-4 md:p-6">
+            <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 bg-background p-4 md:p-8">
 
                 {/* ── Header ── */}
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div>
-                        <h1 className="text-2xl font-semibold tracking-tight">Projects</h1>
+                        <h1 className="text-3xl font-semibold tracking-tight">Projects</h1>
                         <p className="mt-1 text-sm text-muted-foreground">
                             {isAdmin
                                 ? `All client projects${pagination ? ` · ${pagination.total} total` : ''}`
@@ -635,7 +635,7 @@ export default function Projects({ projects, pagination, show_archived = false }
                     /* ── Admin: collapsible card view ── */
                     <div className="flex flex-col gap-3">
                         {projects.map((project) => {
-                            const taxRate   = project.default_tax_rate;
+                            const taxRate   = project.tax_rate;
                             const subtotal  = project.milestones.reduce((s, m) => s + m.amount, 0);
                             const totalTax  = project.milestones.reduce((s, m) => {
                                 if (m.tax_amount !== null) return s + m.tax_amount;
@@ -674,7 +674,7 @@ export default function Projects({ projects, pagination, show_archived = false }
                     /* ── Client: card view ── */
                     <div className="flex flex-col gap-5 max-w-2xl">
                         {projects.map((project) => {
-                            const taxRate   = project.default_tax_rate;
+                            const taxRate   = project.tax_rate;
                             const subtotal  = project.milestones.reduce((s, m) => s + m.amount, 0);
                             const totalTax  = project.milestones.reduce((s, m) => {
                                 if (m.tax_amount !== null) return s + m.tax_amount;
@@ -768,7 +768,7 @@ export default function Projects({ projects, pagination, show_archived = false }
                                                     <span>{currency.format(subtotal)}</span>
                                                 </div>
                                                 <div className="flex justify-between text-muted-foreground">
-                                                    <span>Tax ({(taxRate * 100).toFixed(0)}%)</span>
+                                                    <span>Tax ({(taxRate * 100).toFixed(2)}%)</span>
                                                     <span>{currency.format(totalTax)}</span>
                                                 </div>
                                                 <div className="flex justify-between font-semibold border-t pt-2 mt-1">

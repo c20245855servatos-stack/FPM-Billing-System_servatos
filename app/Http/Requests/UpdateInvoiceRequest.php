@@ -29,13 +29,14 @@ class UpdateInvoiceRequest extends FormRequest
                 'string',
                 'in:unpaid,partial,paid',
             ],
+            'progress_percent' => ['sometimes', 'integer', 'min:0', 'max:100'],
         ];
     }
 
     public function messages(): array
     {
         return [
-            'tax_rate.prohibited' => 'Invoice tax is fixed at 12%.',
+            'tax_rate.prohibited' => 'Invoice tax is determined by the global setting and cannot be supplied directly.',
             'status.in'      => 'Status must be one of: unpaid, partial, paid.',
         ];
     }

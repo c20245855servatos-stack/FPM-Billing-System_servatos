@@ -9,6 +9,7 @@ use App\Models\Project;
 use App\Models\ProjectMilestone;
 use App\Services\DomainService;
 use App\Services\ProjectMilestoneService;
+use App\Services\TaxSettingsService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
@@ -196,17 +197,18 @@ class DomainServiceTest extends TestCase
         app(DomainService::class)->formatCurrency(-1);
     }
 
-    public function test_invoice_tax_is_fixed_at_twelve_percent_in_the_service(): void
+    public function test_invoice_uses_the_global_tax_rate(): void
     {
         $milestone = $this->createMilestone(1500);
+        app(TaxSettingsService::class)->updateRate(0.075);
 
         $invoice = app(DomainService::class)->createInvoice([
             'milestone_id' => $milestone->id,
         ]);
 
-        $this->assertEquals('0.1200', $invoice->tax_rate);
-        $this->assertEquals('180.00', $invoice->tax_amount);
-        $this->assertEquals('1680.00', $invoice->total_amount_due);
+        $this->assertEquals('0.0750', $invoice->tax_rate);
+        $this->assertEquals('112.50', $invoice->tax_amount);
+        $this->assertEquals('1612.50', $invoice->total_amount_due);
         $this->assertSame('invoiced', $milestone->fresh()->status);
     }
 

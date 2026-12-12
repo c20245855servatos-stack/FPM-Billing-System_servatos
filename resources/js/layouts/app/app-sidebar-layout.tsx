@@ -11,7 +11,7 @@ export default function AppSidebarLayout({ children, breadcrumbs = [] }: { child
             <AppContent variant="sidebar">
                 <AppSidebarHeader breadcrumbs={breadcrumbs} />
                 {children}
-                <footer className="border-t border-sidebar-border bg-sidebar px-6 py-3 text-xs text-sidebar-foreground/75">
+                <footer className="border-t border-border bg-background px-6 py-3 text-xs text-muted-foreground">
                     Jaesir Freelancer · Client and project billing
                 </footer>
             </AppContent>

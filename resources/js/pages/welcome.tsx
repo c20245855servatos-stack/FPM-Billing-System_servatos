@@ -20,7 +20,7 @@ export default function Welcome() {
         <>
             <Head title="Home" />
             <main className="flex min-h-screen flex-col overflow-hidden bg-background">
-                <header className="bg-[#1C2541] text-[#F5F5F0]">
+                <header className="bg-sidebar text-sidebar-foreground">
                     <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-5 sm:px-8">
                     <Link href="/" className="flex items-center gap-3 font-semibold tracking-tight">
                         <AppLogoIcon className="size-10" lightOnDark />
@@ -33,7 +33,7 @@ export default function Welcome() {
                             </Button>
                         ) : (
                             <>
-                                <Button variant="ghost" className="text-[#F5F5F0] hover:bg-[#3A506B] hover:text-[#F5F5F0]" asChild>
+                                <Button variant="ghost" className="text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground" asChild>
                                     <Link href={route('login')}>Log in</Link>
                                 </Button>
                                 <Button asChild>
@@ -47,7 +47,7 @@ export default function Welcome() {
 
                 <div className="mx-auto grid w-full max-w-6xl flex-1 gap-12 px-5 py-16 sm:px-8 lg:grid-cols-[1fr_0.95fr] lg:items-center lg:py-24">
                     <section>
-                        <Badge variant="outline" className="mb-6 border-secondary/40 bg-card px-3 py-1 text-secondary">
+                        <Badge variant="outline" className="mb-6 border-primary/20 bg-primary/5 px-3 py-1 text-primary">
                             Project and billing workflow
                         </Badge>
                         <h1 className="max-w-xl text-5xl font-semibold tracking-tight sm:text-6xl">
@@ -71,29 +71,29 @@ export default function Welcome() {
                         </div>
                     </section>
 
-                    <Card className="relative overflow-hidden border-[#3A506B] bg-[#1C2541] text-[#F5F5F0] shadow-xl shadow-[#1C2541]/15">
+                    <Card className="relative overflow-hidden border-sidebar-border bg-sidebar text-sidebar-foreground shadow-xl shadow-foreground/10">
                         <CardContent className="p-5 sm:p-7">
                             <div className="mb-5">
-                                <p className="text-sm font-medium text-[#5BC0BE]">One connected workflow</p>
+                                <p className="text-sm font-medium text-sidebar-primary">One connected workflow</p>
                                 <h2 className="mt-1 text-xl font-semibold tracking-tight sm:text-2xl">From first client to final payment</h2>
                             </div>
                             <div className="grid gap-3">
                                 {steps.map(({ label, description, icon: Icon }, index) => (
                                     <div key={label}>
-                                        <div className="flex items-center gap-4 rounded-xl border border-[#3A506B] bg-[#263451] p-4 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-[#5BC0BE]/60 hover:shadow-lg">
-                                            <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#5BC0BE]/15 text-[#5BC0BE]">
+                                        <div className="flex items-center gap-4 rounded-xl border border-sidebar-border bg-sidebar-accent p-4 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-sidebar-primary/60 hover:shadow-lg">
+                                            <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-sidebar-primary/15 text-sidebar-primary">
                                                 <Icon className="size-5" />
                                             </span>
                                             <div className="min-w-0 flex-1">
-                                                <p className="font-semibold text-[#F5F5F0]">{label}</p>
-                                                <p className="mt-1 text-sm text-[#F5F5F0]/70">{description}</p>
+                                                <p className="font-semibold text-sidebar-foreground">{label}</p>
+                                                <p className="mt-1 text-sm text-sidebar-foreground/70">{description}</p>
                                             </div>
-                                            <Badge className="rounded-full border-0 bg-[#5BC0BE] px-2.5 text-[#1C2541]">
+                                            <Badge className="rounded-full border-0 bg-sidebar-primary px-2.5 text-sidebar-primary-foreground">
                                                 {index + 1}
                                             </Badge>
                                         </div>
                                         {index < steps.length - 1 && (
-                                            <div className="mx-auto h-3 w-px bg-[#5BC0BE]/50" />
+                                            <div className="mx-auto h-3 w-px bg-sidebar-primary/50" />
                                         )}
                                     </div>
                                 ))}
@@ -101,7 +101,7 @@ export default function Welcome() {
                         </CardContent>
                     </Card>
                 </div>
-                <footer className="bg-[#1C2541] px-5 py-4 text-center text-xs text-[#F5F5F0]/75 sm:px-8">
+                <footer className="bg-sidebar px-5 py-4 text-center text-xs text-sidebar-foreground/75 sm:px-8">
                     Jaesir Freelancer · Client and project billing
                 </footer>
             </main>
