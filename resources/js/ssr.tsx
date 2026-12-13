@@ -9,6 +9,7 @@ createServer((page) =>
     createInertiaApp({
         page,
         render: ReactDOMServer.renderToString,
+        title: (title) => (title ? `${title} - Jaesir Freelancer` : 'Jaesir Freelancer'),
         resolve: (name) => {
             const pages = import.meta.glob('./pages/**/*.tsx', {
                 eager: true,
