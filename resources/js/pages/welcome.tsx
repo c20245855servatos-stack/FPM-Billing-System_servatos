@@ -59,6 +59,28 @@ export default function Welcome() {
                     name="description"
                     content="Manage freelance project proposals, milestones, progress, invoices, and payment records in one clear workflow."
                 />
+                <link
+                    rel="canonical"
+                    href="https://fpm-billing-systemservatos-production.up.railway.app/"
+                />
+                <meta property="og:type" content="website" />
+                <meta
+                    property="og:title"
+                    content="Freelance Project Management - Jaesir Freelancer"
+                />
+                <meta
+                    property="og:description"
+                    content="Manage freelance project proposals, milestones, progress, invoices, and payment records in one clear workflow."
+                />
+                <meta
+                    property="og:url"
+                    content="https://fpm-billing-systemservatos-production.up.railway.app/"
+                />
+                <meta
+                    property="og:image"
+                    content="https://fpm-billing-systemservatos-production.up.railway.app/jaesir-freelancer-logo.png"
+                />
+                <meta name="twitter:card" content="summary_large_image" />
             </Head>
             <div className="min-h-screen bg-background text-foreground">
                 <header className="border-b border-sidebar-border bg-sidebar text-sidebar-foreground">
@@ -257,9 +279,9 @@ export default function Welcome() {
                     <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-6 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between sm:px-8">
                         <span>Jaesir Freelancer</span>
                         <nav aria-label="Footer" className="flex gap-5">
-                            <a className="hover:text-foreground" href="#features">Features</a>
-                            <a className="hover:text-foreground" href="#how-it-works">How it works</a>
-                            <a className="hover:text-foreground" href="#faq">FAQ</a>
+                            <a className="inline-flex min-h-6 items-center hover:text-foreground" href="#features">Features</a>
+                            <a className="inline-flex min-h-6 items-center hover:text-foreground" href="#how-it-works">How it works</a>
+                            <a className="inline-flex min-h-6 items-center hover:text-foreground" href="#faq">FAQ</a>
                         </nav>
                     </div>
                 </footer>

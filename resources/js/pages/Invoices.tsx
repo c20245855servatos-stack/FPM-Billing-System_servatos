@@ -709,7 +709,9 @@ export default function Invoices({
                             >
                                 <Input
                                     aria-label="Search invoices"
-                                    placeholder="Search invoice #, client, project, or milestone"
+                                    placeholder={isAdmin
+                                        ? "Search invoice #, client, project, or milestone"
+                                        : "Search invoice #, project, or milestone"}
                                     value={searchValue}
                                     onChange={event => setSearchValue(event.target.value)}
                                 />

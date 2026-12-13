@@ -300,7 +300,7 @@ export default function CreateProject({ clients }: { clients: Client[] }) {
                                         </p>
                                     ) : (
                                         <p id="description-help" className="text-xs text-muted-foreground">
-                                            Optional. Add details the client should know, up to 1000 characters.
+                                            Optional. Add project scope, goals, or deliverables for the administrator, up to 1000 characters.
                                         </p>
                                     )}
                                 </div>

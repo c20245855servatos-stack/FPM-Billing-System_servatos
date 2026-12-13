@@ -16,6 +16,9 @@ export default defineConfig({
     esbuild: {
         jsx: 'automatic',
     },
+    build: {
+        modulePreload: false,
+    },
            server: {
         https: false,
         host: '127.0.0.1',
